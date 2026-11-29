@@ -224,10 +224,9 @@ public class WorldHandler : MonoBehaviour
             }
             RegionStats s = item.Value;
             county.Area = (int)System.Math.Min(s.count,int.MaxValue);
-            county.Population = (int)(county.Area * 1000);
+            
             county.Grain = (int)(county.Population * county.Area / 100);
-            county.x = (float)(s.sumX / s.count);
-            county.y = (float)(s.sumY / s.count);
+            county.SetMapArea(s.count, (float)(s.sumX / s.count), (float)(s.sumY / s.count));
             seen.Add(id);
         }
 

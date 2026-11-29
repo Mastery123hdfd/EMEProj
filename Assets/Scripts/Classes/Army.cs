@@ -36,6 +36,7 @@ namespace Cty.World
             this.side = side;
         }
         public bool AddUnit(Units u) {
+
             if (GetCount() == Capacity && !u.BypassCapacity) return false;
             ContainedUnits.Add(u);
             Radius += u.AddRadius;
@@ -46,7 +47,7 @@ namespace Cty.World
             Speed = Math.Max(Speed - u.DeltaSpeed, 0.00001f);
             DetectionRadius += u.AddDetection;
 
-            if (u is Commander && General == null) General = (Commander)u;
+            if (u is Commander && General == null) { General = (Commander)u; General.SetArmy(this); }
 
             return true;
         }
@@ -62,7 +63,8 @@ namespace Cty.World
         
         public void Update()
         {
-            checkAlive();    
+            checkAlive();
+            if (General != null) General.Tick(X, Y);
             if (r != null) {
                 if (r.GetCounty(stop / 10).x == this.X && r.GetCounty(stop / 10).y == this.Y && stop % 10 == 5)
                 {
