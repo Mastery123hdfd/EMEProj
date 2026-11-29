@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Cty.DoubleClick;
 using Cty.World;
-using Cty.Paint;
+using Cty.Handler;
 
 public class DragCamera:MonoBehaviour
 {
@@ -107,6 +107,7 @@ public class DragCamera:MonoBehaviour
             if(doubleClicked){
                 SelectCountyAtMouse();
                 //paintFill.FillAtWorldPoint(getClickPoint());
+                
             }
         }
         if(mouse.leftButton.isPressed){
@@ -188,6 +189,7 @@ public class DragCamera:MonoBehaviour
         SelectedCounty = WorldHandler.counties[bestId];
         int sampled = (2 * rad + 1) * (2 * rad + 1);
         Debug.Log($"Selected id {bestId}: {SelectedCounty.name} ({SelectedCounty.ParentPrefectureName}, {SelectedCounty.ParentProvinceName}). Clicked pixel ({px},{py}) has id {centerId}; {bestVotes} of {sampled} sampled pixels agree");
+        CountyHandler.ProcessCounty(SelectedCounty);
     }
 
     // Raycasts under the mouse and converts the hit's UV to a pixel of the id map.

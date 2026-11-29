@@ -1,12 +1,31 @@
 <ui:UXML xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <Style src="project://database/Assets/UI%20Toolkit/button.uss?fileID=7433441132597879392&amp;guid=39b4d7ef901824240bd69eb4131fbce3&amp;type=3#button"/>
-    <ui:VisualElement name="rootVisualElement" style="flex-grow: 1; width: 1920px; height: 1080px;">
-        <ui:ListView name="countyAttributes" style="width: 510px; height: 680px; align-self: flex-end; bottom: 0; background-color: rgb(54, 54, 54); justify-content: flex-end; flex-direction: column; position: absolute; top: 0; border-bottom-width: 10px; border-left-color: rgb(255, 255, 255); border-right-color: rgb(255, 255, 255); border-top-color: rgb(255, 255, 255); border-bottom-color: rgb(255, 255, 255); left: 1410px;"/>
-        <ui:VisualElement name="armyActions" style="flex-grow: 1; height: 400px; align-content: flex-end; background-color: rgb(54, 54, 54); align-self: auto; width: 1920px; bottom: 0; top: 680px; position: absolute; left: 0;">
-            <ui:Button text="Button" name="a" class="button" style="width: 300px; height: 300px;"/>
-            <ui:Button text="Button" name="a" class="button" style="width: 300px; height: 300px; align-self: flex-start; flex-direction: column-reverse; right: -400px; top: -400px;"/>
-            <ui:Button text="Button" name="a" class="button" style="width: 300px; height: 300px; align-self: flex-start; flex-direction: column-reverse; right: -800px; top: -800px;"/>
-            <ui:Button text="Button" name="a" class="button" style="width: 300px; height: 300px; align-self: flex-start; flex-direction: column-reverse; right: -1200px; top: -1200px;"/>
+    <ui:VisualElement name="rootVisualElement" style="flex-grow: 1; width: 1920px; height: 1080px; position: absolute; left: -1px; top: -1px;">
+        <ui:VisualElement name="InterractionElems" style="flex-grow: 1; width: 1920px; height: 1080px; left: auto;">
+            <ui:Button text="Military" name="Army" class="mgttab" style="position: absolute; width: 136px; height: 42px; margin-bottom: 15px; color: rgb(255, 255, 255); border-bottom-width: 0; top: -1px; left: -1px; border-top-width: 0;"/>
+            <ui:Button text="Routes" name="Routes" class="mgttab" style="position: absolute; width: 136px; height: 42px; margin-bottom: 15px; color: rgb(255, 255, 255); border-bottom-width: 0; top: -1px; left: 162px; border-top-width: 0;"/>
+        </ui:VisualElement>
+        <ui:ListView name="countyAttributes" style="width: 510px; height: 680px; align-self: flex-end; bottom: 400px; background-color: rgb(54, 54, 54); justify-content: flex-end; flex-direction: column; position: absolute; top: 0; border-bottom-width: 10px; border-left-color: rgb(0, 0, 0); border-right-color: rgb(0, 0, 0); border-top-color: rgb(0, 0, 0); border-bottom-color: rgb(0, 0, 0); left: 1410px;"/>
+        <ui:VisualElement name="armyActions" style="flex-grow: 1; height: 402px; align-content: flex-end; background-color: rgb(54, 54, 54); align-self: auto; width: 1920px; bottom: auto; top: 678px; position: absolute; left: 0; border-top-width: 0; border-right-width: 0; border-bottom-width: 0; border-left-width: 0;">
+            <ui:Button text="Infantry" name="Infantry" class="button" style="width: 200px; height: 200px;"/>
+            <ui:Button text="Crossbow Unit" name="Crossbow" class="button" style="width: 200px; height: 200px; top: -300px; right: -240px;"/>
+            <ui:Button text="Fire Unit" name="Fire" class="button" style="width: 200px; height: 200px; top: -600px; right: -480px;"/>
+            <ui:Button text="Cavalry" name="Trebuchet" class="button" style="width: 200px; height: 200px; top: -900px; right: -720px;"/>
+            <ui:Button text="Patrol" name="Patrol" class="button" style="width: 200px; height: 200px; top: -1200px; right: -960px;"/>
+            <ui:Button text="Trebuchet" name="Trebuchet" class="button" style="width: 200px; height: 200px; top: -1500px; right: -1200px;"/>
+            <ui:Button text="Engineer" name="Engineer" class="button" style="width: 200px; height: 200px; top: -1800px; right: -1440px;"/>
+            <ui:Button text="Commander" name="Commander" class="button" style="width: 200px; height: 200px; top: -2100px; right: -1680px;"/>
+            <ui:Button text="Create Army&#10;" name="createArmy" class="mvbutton" style="width: 535px; height: 40px; position: absolute; top: 300px; left: 960px;"/>
+            <ui:Button text="Create Route" name="createRoute" class="mvbutton" style="width: 535px; height: 40px; position: absolute; top: 300px; left: 150px; margin-left: 175px; margin-right: 100px;"/>
+            <ui:Button text="1.0x" name="SpeedModifier" class="Speed" style="position: absolute; top: -24px; left: 21px; border-top-width: 2px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 2px; margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; height: 24px; width: 47px; border-top-left-radius: 10px; border-top-right-radius: 10px; border-left-color: rgba(0, 0, 0, 0.612); border-right-color: rgba(0, 0, 0, 0.612); border-top-color: rgba(0, 0, 0, 0.612); border-bottom-color: rgba(0, 0, 0, 0.612); background-color: rgba(58, 58, 58, 0.361); font-size: 10px; -unity-font-definition: url(&quot;project://database/Library/unity%20default%20resources?fileID=10102&amp;guid=0000000000000000e000000000000000&amp;type=0#LegacyRuntime&quot;);"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="RouteMenu" style="flex-grow: 1; position: absolute; width: 1680px; height: 945px; top: 67.5px; left: 120px; background-color: rgb(51, 47, 42); visibility: hidden; display: none;">
+            <ui:ListView style="height: 945px; width: 600px; border-right-width: 12px; border-left-color: rgb(55, 54, 30); border-right-color: rgb(55, 54, 30); border-top-color: rgb(55, 54, 30); border-bottom-color: rgb(55, 54, 30);"/>
+            <ui:VisualElement name="RouteMenuDisplay" style="flex-grow: 1; position: absolute; height: 925px; width: 1080px; top: 0; left: 600px;"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="MilitaryMenu" class="menu" style="flex-grow: 1; visibility: hidden; display: none;">
+            <ui:ListView style="height: 945px; width: 600px; border-right-width: 12px; border-right-color: rgb(51, 49, 39);"/>
+            <ui:VisualElement name="MilitaryMenuDisplay" style="flex-grow: 1; top: 0; left: 600px; position: absolute; width: 1080px; height: 945px;"/>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

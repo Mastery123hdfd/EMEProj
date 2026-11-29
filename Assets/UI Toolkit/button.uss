@@ -1,4 +1,10 @@
 :root {
+    border-top-right-radius: 40px;
+    border-top-left-radius: 40px;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
 }
 
 .button {
@@ -7,7 +13,43 @@
     padding-bottom: 0;
     padding-left: 0;
     margin-top: 50px;
-    margin-right: 50px;
+    margin-right: 20px;
     margin-bottom: 50px;
-    margin-left: 50px;
+    margin-left: 20px;
+    width: 200px;
+    height: 200px;
+}
+
+.mvbutton {
+    width: 535px;
+    height: 40px;
+    margin-top: 30px;
+    margin-bottom: 30px;
+    margin-right: 175px;
+    margin-left: 100px;
+}
+
+.mgttab {
+    margin-top: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    background-color: rgb(19, 19, 19);
+    background-size: 100% 100%;
+    width: 120px;
+    height: 30px;
+    margin-bottom: 15px;
+    border-bottom-right-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+
+.menu {
+    background-color: rgb(53, 51, 46);
+    height: 945px;
+    width: 1680px;
+    top: 67.5px;
+    left: 120px;
+    position: absolute;
+}
+
+.Speed {
 }

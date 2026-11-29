@@ -28,6 +28,13 @@ namespace Cty.World
         [JsonProperty("Province")]
         public string ParentProvinceName {get; set;}
 
+        [JsonIgnore] public int Population { get; set; }
+        [JsonIgnore] public int Grain { get; set; }
+        [JsonIgnore] public float x { get; set; }
+        [JsonIgnore] public float y { get; set; }
+        [JsonIgnore] public float Area { get; set; }
+
+
         public County(){}
 
         public County(Prefecture ParentPrefecture, Province ParentProvince, string name, int id){
