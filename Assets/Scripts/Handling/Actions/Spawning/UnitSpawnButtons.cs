@@ -13,13 +13,14 @@ namespace Cty.World
     ///
     /// Clicking a button spawns ONE unit of that type at a random spot within spawnRadius (5) map pixels of the x, y of
     /// the selected county (Player.selected). The unit is created by ArmyHandler.SpawnUnit and belongs to no army yet.
-    /// Its physical GameObject is a copy of a template, and follows the unit's X, Y (see UnitBody).
+    /// Its physical GameObject is a copy of a template, and follows the unit's county X/Y on the world X/Z plane
+    /// at world height y=6 (see UnitBody).
     ///
     /// Where the template for a unit comes from, first match wins:
     ///   1. an entry in the Templates list below (name = unit name),
     ///   2. an active GameObject in the scene named after the unit (e.g. "Infantry"),
     ///   3. a prefab named after the unit in a Resources folder.
-    /// Spawned unit bodies use z=6 regardless of the template's depth. A unit is not spawned if no template is found.
+    /// Spawned unit bodies use world y=6 regardless of the template's height. A unit is not spawned if no template is found.
     ///
     /// Don't use this together with GameUI's UnitMenuController: both would react to the same buttons.
     /// </summary>
@@ -176,8 +177,8 @@ namespace Cty.World
             Units unit = ArmyHandler.SpawnUnit(type, at, spawnRadius, out key);
             if (unit == null) return;
 
-            // The physical GameObject: a copy of the template, which then follows the unit's X, Y.
-            Vector3 position = new Vector3(unit.X, unit.Y, UnitBody.DefaultSpawnZ);
+            // The physical GameObject: a copy of the template, which then follows the unit on the map's X/Z plane.
+            Vector3 position = UnitBody.ToWorldPosition(unit.X, unit.Y);
             GameObject body = Instantiate(template, position, template.transform.rotation, Container());
             body.name = key;
             body.SetActive(true);   // a scene object used as a template may be switched off

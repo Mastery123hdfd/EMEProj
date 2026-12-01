@@ -55,11 +55,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0;
-            transform.position = new Vector3(
-                X,
-                Y,
-                transform.position.z
-            );
+            transform.position = UnitBody.ToWorldPosition(X, Y);
         }
     }
 }

@@ -68,7 +68,7 @@ namespace Cty.World
 
             Vector2 offset = Random.insideUnitCircle * spawnRadiusPixels * coordinateUnitsPerPixel;
             Vector2 spawnPosition = selectedCountyPosition + offset;
-            Vector3 position = new Vector3(spawnPosition.x, spawnPosition.y, UnitBody.DefaultSpawnZ);
+            Vector3 position = UnitBody.ToWorldPosition(spawnPosition.x, spawnPosition.y);
             GameObject clone = Instantiate(nPrefab, position, nPrefab.transform.rotation);
 
             if (!TrySetCoordinates(clone, spawnPosition))

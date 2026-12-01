@@ -73,11 +73,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0f;
-            transform.position = new Vector3(
-                X,
-                Y,
-                transform.position.z
-            );
+            transform.position = UnitBody.ToWorldPosition(X, Y);
         }
         public void SetCoordinates(float x, float y)
         {

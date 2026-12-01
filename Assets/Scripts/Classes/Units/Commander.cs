@@ -365,5 +365,6 @@ public class Commander : MonoBehaviour, Units, IWingUnit
     public void Update()
     {
         Alive = Health > 0;
+        transform.position = UnitBody.ToWorldPosition(X, Y);
     }
 }
