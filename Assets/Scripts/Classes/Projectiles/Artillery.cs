@@ -125,10 +125,10 @@ namespace Cty.World
 
     /// <summary>
     /// A projectile on a ballistic arc. Added by ProjectileSpawner.LaunchArc. It moves in a straight line over the ground
-    /// to the landing point while its height follows the parabola of a real throw. It does NOT hit anything on the way:
+    /// to the landing point while its world height follows the parabola of a real throw. It does NOT hit anything on the way:
     /// it comes down at the landing point and damages every living unit within the splash radius (friendly fire
     /// included; only the thrower is spared).
-    /// Seen from above, the height shows as size: the projectile grows as it climbs (see HeightToScale).
+    /// It also grows as it climbs for a clearer arc cue (see HeightToScale).
     /// Flight time runs at game speed (WorldHandler.SpeedModifier).
     /// </summary>
     public class ArcProjectile : MonoBehaviour
@@ -177,7 +177,7 @@ namespace Cty.World
             Vector2 ground = Vector2.Lerp(start, landing, t);
             float height = 4f * peakHeight * t * (1f - t);
 
-            transform.position = new Vector3(ground.x, ground.y, transform.position.z);
+            transform.position = UnitBody.ToWorldPosition(ground.x, ground.y) + Vector3.up * height;
             transform.localScale = baseScale * (1f + height * HeightToScale);
 
             if (t >= 1f) Impact();

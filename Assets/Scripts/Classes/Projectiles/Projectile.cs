@@ -10,6 +10,7 @@ namespace Cty.World
     public class Projectile : MonoBehaviour
     {
         Units owner;
+        Vector2 position;
         Vector2 direction;
         float speed;
         float damage;
@@ -18,9 +19,10 @@ namespace Cty.World
         float travelled;
         bool launched;
 
-        public void Launch(Units owner, Vector2 direction, float speed, float damage, float maxDistance, float hitRadius)
+        public void Launch(Units owner, Vector2 from, Vector2 direction, float speed, float damage, float maxDistance, float hitRadius)
         {
             this.owner = owner;
+            position = from;
             this.direction = direction.normalized;
             this.speed = speed;
             this.damage = damage;
@@ -34,7 +36,7 @@ namespace Cty.World
             if (!launched) return;
 
             float step = speed * Time.deltaTime * WorldHandler.SpeedModifier;
-            Vector2 start = transform.position;
+            Vector2 start = position;
             Vector2 end = start + direction * step;
 
             // Test the whole path travelled this frame, so a fast projectile can't skip over a unit.
@@ -46,7 +48,8 @@ namespace Cty.World
                 return;
             }
 
-            transform.position = new Vector3(end.x, end.y, transform.position.z);
+            position = end;
+            transform.position = UnitBody.ToWorldPosition(end.x, end.y);
             travelled += step;
             if (travelled >= maxDistance) Destroy(gameObject);
         }
