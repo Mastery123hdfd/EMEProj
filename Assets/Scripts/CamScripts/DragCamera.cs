@@ -195,7 +195,8 @@ public class DragCamera:MonoBehaviour
         Debug.Log($"Selected id {bestId}: {SelectedCounty.name} ({SelectedCounty.ParentPrefectureName}, {SelectedCounty.ParentProvinceName}). Clicked pixel ({px},{py}) has id {centerId}; {bestVotes} of {sampled} sampled pixels agree");
         
         attributesView.DisplayCounty(SelectedCounty);
-        if(Player.RouteSelection) Player.RouteSel.Add(SelectedCounty);
+        if(Player.RouteSelection && !Player.RouteSel.Contains(SelectedCounty))
+            Player.RouteSel.Add(SelectedCounty);
         CountyHandler.ProcessCounty(SelectedCounty);
         Player.selected = SelectedCounty;
 

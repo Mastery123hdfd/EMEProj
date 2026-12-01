@@ -13,8 +13,8 @@ namespace Cty.World
     ///   createArmy             Button    - opens ArmyCreationMenu
     ///   ArmyCreationMenu       element   - holds TextField ArmyCreationName, Buttons ArmyCreateConfirm / ArmyCreateCancel
     ///   createRoute            Button    - opens RouteCreationMenu and turns route selection on
-    ///   RouteCreationMenu      element   - holds TextField RouteCreationName; Buttons RouteCreationCancel / RouteCreationEnd /
-    ///                                      RouteCreationConfirm
+    ///   RouteCreationMenu      element   - holds TextField RouteCreationName; Buttons RouteCreateCancel / RouteCreateEnd /
+    ///                                      RouteCreateConfirm
     /// Anything that is missing is reported in the Console (once, from Start) and skipped; it no longer stops the
     /// rest of the panel from working.
     ///
@@ -126,6 +126,10 @@ namespace Cty.World
             if (routeCreationCancel != null) routeCreationCancel.clicked -= OnRouteCreationCancel;
             if (routeCreationEnd != null) routeCreationEnd.clicked -= OnRouteCreationEnd;
             if (routeCreationConfirm != null) routeCreationConfirm.clicked -= OnRouteCreationConfirm;
+
+            Player.RouteSelection = false;
+            Player.RouteSel.Clear();
+            HideRouteMenu();
 
             if (sendToArmyButton != null) sendToArmyButton.clicked -= OnSendToArmyClicked;
             if (armyControls != null) armyControls.RemoveFromHierarchy();
@@ -508,9 +512,9 @@ namespace Cty.World
         private void BindRouteCreation(VisualElement root, bool report)
         {
             routeMenuOpen = root.Q<Button>("createRoute");
-            routeCreationCancel = root.Q<Button>("RouteCreationCancel");
-            routeCreationEnd = root.Q<Button>("RouteCreationEnd");
-            routeCreationConfirm = root.Q<Button>("RouteCreationConfirm");
+            routeCreationCancel = root.Q<Button>("RouteCreateCancel");
+            routeCreationEnd = root.Q<Button>("RouteCreateEnd");
+            routeCreationConfirm = root.Q<Button>("RouteCreateConfirm");
             routeCreationMenu = root.Q<VisualElement>("RouteCreationMenu");
 
             routeCreationName = routeCreationMenu != null
@@ -519,6 +523,18 @@ namespace Cty.World
 
             if (report && routeCreationMenu == null)
                 Debug.LogError("CountyAttributesView: 'RouteCreationMenu' not found.");
+            if (report && routeMenuOpen == null)
+                Debug.LogError("CountyAttributesView: 'createRoute' button not found.");
+            if (report && routeCreationCancel == null)
+                Debug.LogError("CountyAttributesView: 'RouteCreateCancel' button not found.");
+            if (report && routeCreationEnd == null)
+                Debug.LogError("CountyAttributesView: 'RouteCreateEnd' button not found.");
+            if (report && routeCreationConfirm == null)
+                Debug.LogError("CountyAttributesView: 'RouteCreateConfirm' button not found.");
+            if (report && routeCreationName == null)
+                Debug.LogError("CountyAttributesView: 'RouteCreationName' field not found.");
+
+            HideRouteMenu();
 
             if (routeMenuOpen != null) routeMenuOpen.clicked += OnCreateRoute;
             if (routeCreationCancel != null) routeCreationCancel.clicked += OnRouteCreationCancel;
@@ -533,32 +549,49 @@ namespace Cty.World
 
         private void OnRouteCreationCancel()
         {
+            Player.RouteSelection = false;
+            Player.RouteSel.Clear();
+            if (routeCreationName != null) routeCreationName.value = "";
             HideRouteMenu();
         }
 
         private void OnRouteCreationEnd()
         {
-            HideRouteMenu();
             Player.RouteSelection = false;
-            Player.RouteSel.Clear();
         }
 
         private void OnRouteCreationConfirm()
         {
-            HideRouteMenu();
-
             Player.RouteSelection = false;
 
             string routeName = routeCreationName != null ? routeCreationName.value : "";
-            RouteHandler.Add(routeName, Player.RouteSel);
+            if (Player.RouteSel.Count < 2)
+            {
+                Debug.LogWarning("Route creation: select at least two counties before confirming.");
+                return;
+            }
+
+            Route route = RouteHandler.Add(routeName, Player.RouteSel);
+            if (route == null) return;
+
+            Army startingArmy = ArmyHandler.EnsureCentral(route.GetCounty(0));
+            if (startingArmy != null)
+                startingArmy.SetRoute(route);
+
+            Player.RouteSel.Clear();
+            if (routeCreationName != null) routeCreationName.value = "";
+            HideRouteMenu();
         }
 
         private void OnCreateRoute()
         {
-            if (routeCreationMenu != null)
+            if (routeCreationMenu == null) return;
+
+            if (routeCreationMenu.style.display == DisplayStyle.None)
             {
-                if (routeCreationMenu.style.display == DisplayStyle.None) routeCreationMenu.style.display = DisplayStyle.Flex;
-                else routeCreationMenu.style.display = DisplayStyle.None;
+                Player.RouteSel.Clear();
+                if (routeCreationName != null) routeCreationName.value = "";
+                routeCreationMenu.style.display = DisplayStyle.Flex;
             }
             Player.RouteSelection = true;
         }
