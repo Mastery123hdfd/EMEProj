@@ -11,6 +11,8 @@ namespace Cty.World
     /// </summary>
     public class ProjectileSpawner : MonoBehaviour
     {
+        const float SpawnZ = 6f;
+
         [System.Serializable]
         public class Entry
         {
@@ -45,7 +47,7 @@ namespace Cty.World
                 return false;
             }
 
-            Vector3 position = new Vector3(from.x, from.y, template.transform.position.z);
+            Vector3 position = new Vector3(from.x, from.y, SpawnZ);
             Vector3 direction3D = new Vector3(direction.x, direction.y, 0f);
             Quaternion rotation = template.transform.rotation;
             if (direction3D.sqrMagnitude > 0f)
@@ -77,7 +79,7 @@ namespace Cty.World
                 return false;
             }
 
-            Vector3 position = new Vector3(from.x, from.y, template.transform.position.z);
+            Vector3 position = new Vector3(from.x, from.y, SpawnZ);
             GameObject go = Instantiate(template, position, Quaternion.identity);
             go.SetActive(true);   // a scene object used as a template may be switched off
 
