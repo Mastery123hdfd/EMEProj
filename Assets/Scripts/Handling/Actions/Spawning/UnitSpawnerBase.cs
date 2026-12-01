@@ -7,7 +7,7 @@ namespace Cty.World
     {
         [SerializeField] private UIDocument uiDocument;
         [SerializeField] private GameObject nPrefab;
-        [SerializeField] private float spawnRadiusPixels = 30f;
+        [SerializeField] private float spawnRadiusPixels = 5f;
         [SerializeField] private float coordinateUnitsPerPixel = 1f;
 
         private Button nButton;
@@ -92,6 +92,7 @@ namespace Cty.World
                 return;
             }
 
+            unit.SetCoordinates(spawnPosition.x, spawnPosition.y);
             unit.GO = clone;
             UnitBody body = clone.GetComponent<UnitBody>();
             if (body == null) body = clone.AddComponent<UnitBody>();
