@@ -550,15 +550,15 @@ namespace Cty.World
 
         private void OnRouteCreationCancel()
         {
-            Player.RouteSelection = false;
-            Player.RouteSel.Clear();
-            if (routeCreationName != null) routeCreationName.value = "";
             HideRouteMenu();
         }
 
         private void OnRouteCreationEnd()
         {
             Player.RouteSelection = false;
+            Player.RouteSel.Clear();
+            if (routeCreationName != null) routeCreationName.value = "";
+            HideRouteMenu();
         }
 
         private void OnRouteCreationConfirm()
@@ -566,18 +566,8 @@ namespace Cty.World
             Player.RouteSelection = false;
 
             string routeName = routeCreationName != null ? routeCreationName.value : "";
-            if (Player.RouteSel.Count < 2)
-            {
-                Debug.LogWarning("Route creation: select at least two counties before confirming.");
-                return;
-            }
-
             Route route = RouteHandler.Add(routeName, Player.RouteSel);
             if (route == null) return;
-
-            Army startingArmy = ArmyHandler.EnsureCentral(route.GetCounty(0));
-            if (startingArmy != null)
-                startingArmy.SetRoute(route);
 
             Player.RouteSel.Clear();
             if (routeCreationName != null) routeCreationName.value = "";
