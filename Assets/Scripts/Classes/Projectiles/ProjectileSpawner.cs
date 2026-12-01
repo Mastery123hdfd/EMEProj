@@ -6,7 +6,7 @@ namespace Cty.World
     /// <summary>
     /// Put ONE of these on a GameObject in the scene. Each entry maps a projectile name
     /// (e.g. "FireProjectile", "CrossbowProjectile") to the prefab or scene object to copy when a unit fires.
-    /// If a name has no entry, a prefab with that name in a Resources folder is used instead.
+    /// Without an entry, an active scene object with that name is used, followed by a prefab in a Resources folder.
     /// To add a projectile for a new unit type, add an entry here and use the same name in its ProjectileWeapon.
     /// </summary>
     public class ProjectileSpawner : MonoBehaviour
@@ -41,13 +41,18 @@ namespace Cty.World
             if (template == null)
             {
                 if (reported.Add(projectileName))
-                    Debug.LogError($"ProjectileSpawner: no template for '{projectileName}'. Add an entry to the ProjectileSpawner in the scene, or put a prefab with that name in a Resources folder.");
+                    Debug.LogError($"ProjectileSpawner: no template for '{projectileName}'. Add an entry to the ProjectileSpawner, name an active scene object '{projectileName}', or put a prefab with that name in a Resources folder.");
                 return false;
             }
 
-            float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
             Vector3 position = new Vector3(from.x, from.y, template.transform.position.z);
-            GameObject go = Instantiate(template, position, Quaternion.Euler(0f, 0f, angle));
+            Vector3 direction3D = new Vector3(direction.x, direction.y, 0f);
+            Quaternion rotation = template.transform.rotation;
+            if (direction3D.sqrMagnitude > 0f)
+                // Preserve the template's authored orientation while aligning its long axis with the shot.
+                rotation = Quaternion.FromToRotation(template.transform.up, direction3D.normalized) * rotation;
+
+            GameObject go = Instantiate(template, position, rotation);
             go.SetActive(true);   // a scene object used as a template may be switched off
 
             Projectile projectile = go.GetComponent<Projectile>();
@@ -68,7 +73,7 @@ namespace Cty.World
             if (template == null)
             {
                 if (reported.Add(projectileName))
-                    Debug.LogError($"ProjectileSpawner: no template for '{projectileName}'. Add an entry to the ProjectileSpawner in the scene, or put a prefab with that name in a Resources folder.");
+                    Debug.LogError($"ProjectileSpawner: no template for '{projectileName}'. Add an entry to the ProjectileSpawner, name an active scene object '{projectileName}', or put a prefab with that name in a Resources folder.");
                 return false;
             }
 
@@ -95,6 +100,10 @@ namespace Cty.World
                     if (entry.name == projectileName && entry.template != null) return entry.template;
                 }
             }
+
+            GameObject inScene = GameObject.Find(projectileName);
+            if (inScene != null) return inScene;
+
             return Resources.Load<GameObject>(projectileName);
         }
     }
