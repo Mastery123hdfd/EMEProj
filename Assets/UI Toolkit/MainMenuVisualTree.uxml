@@ -38,6 +38,14 @@
             <ui:Button text="Commander" name="Commander" class="button" style="width: 200px; height: 200px; top: -2100px; right: -1680px;"/>
             <ui:Button text="Create Army&#10;" name="createArmy" class="mvbutton" style="width: 535px; height: 40px; position: absolute; top: 300px; left: 960px;"/>
             <ui:Button text="Create Route" name="createRoute" class="mvbutton" style="width: 535px; height: 40px; position: absolute; top: 300px; left: 150px; margin-left: 175px; margin-right: 100px;"/>
+            <ui:VisualElement name="armyTransferControls" style="position: absolute; top: 350px; left: 600px; width: 1080px; height: 72px;">
+                <ui:VisualElement style="flex-direction: row; align-items: center; height: 44px;">
+                    <ui:DropdownField label="From" name="sendFromArmy" style="width: 330px; height: 40px; color: rgb(255, 255, 255);"/>
+                    <ui:DropdownField label="To" name="sendToArmy" style="width: 330px; height: 40px; color: rgb(255, 255, 255);"/>
+                    <ui:Button text="Send To Army" name="SendToArmyButton" style="width: 220px; height: 40px; color: rgb(255, 255, 255);"/>
+                </ui:VisualElement>
+                <ui:Label name="sendToArmyStatus" style="height: 24px; color: rgb(255, 255, 255); white-space: normal;"/>
+            </ui:VisualElement>
             <ui:Button text="1.0x" name="SpeedModifier" class="Speed" style="position: absolute; top: -24px; left: 21px; border-top-width: 2px; border-right-width: 2px; border-bottom-width: 0; border-left-width: 2px; margin-top: 0; margin-right: 0; margin-bottom: 0; margin-left: 0; height: 24px; width: 47px; border-top-left-radius: 10px; border-top-right-radius: 10px; border-left-color: rgba(0, 0, 0, 0.612); border-right-color: rgba(0, 0, 0, 0.612); border-top-color: rgba(0, 0, 0, 0.612); border-bottom-color: rgba(0, 0, 0, 0.612); background-color: rgba(58, 58, 58, 0.361); font-size: 14px; -unity-font-definition: url(&quot;project://database/Library/unity%20default%20resources?fileID=10102&amp;guid=0000000000000000e000000000000000&amp;type=0#LegacyRuntime&quot;); -unity-text-outline-width: 0; text-shadow: 1px 0 0.2px rgb(84, 33, 33);"/>
         </ui:VisualElement>
     </ui:VisualElement>

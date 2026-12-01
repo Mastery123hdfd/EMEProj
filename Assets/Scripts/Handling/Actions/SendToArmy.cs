@@ -21,7 +21,8 @@ namespace Cty.World
     ///    (it carries on along its route, if it has one).
     ///
     /// Rules (a send that breaks one is refused with a warning):
-    ///  - both armies are in ArmyHandler.ArmyPairs, alive, and on the same side;
+    ///  - both armies are in ArmyHandler.ArmyPairs and on the same side; the sender must have living units, but the
+    ///    target may be empty;
     ///  - an army is either a sender or a target, not both: a target can't be sent anywhere until the armies sent to it
     ///    have arrived, and an army on its way to another one can't be chosen as a target. Several armies can be sent to
     ///    the same target. Sending an army that already has an order replaces its old order.
@@ -117,7 +118,6 @@ namespace Cty.World
                 return Refuse(sender, "both armies must exist in ArmyHandler");
             if (sender.Side != target.Side) return Refuse(sender, $"'{target.Name}' is on the other side");
             if (sender.AliveCount == 0) return Refuse(sender, "it has no living units");
-            if (target.AliveCount == 0) return Refuse(sender, $"'{target.Name}' has no living units");
             if (IsTarget(sender)) return Refuse(sender, "other armies are on their way to it, so it can't be sent anywhere until they arrive");
             if (IsSender(target)) return Refuse(sender, $"'{target.Name}' is itself on its way to another army");
 
@@ -192,9 +192,9 @@ namespace Cty.World
                 Finish("one of the armies is gone");
                 return;
             }
-            if (Sender.AliveCount == 0 || Target.AliveCount == 0)
+            if (Sender.AliveCount == 0)
             {
-                Finish("an army has no living units left");
+                Finish("the sender has no living units left");
                 return;
             }
             if (Sender.Side != Target.Side)

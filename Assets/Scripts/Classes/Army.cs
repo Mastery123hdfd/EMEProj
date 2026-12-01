@@ -82,6 +82,7 @@ namespace Cty.World
 
         /// <summary>How much food the army is carrying right now (FoodStorage is the most it can hold).</summary>
         public float FoodStock { get { return Food; } }
+        public int FoodCapacity { get { return FoodStorage; } }
 
         /// <summary>The county the army is at or heading to on its route.</summary>
         public County NextStopCounty { get { return Route != null ? Route.GetCounty(NextStop) : null; } }
@@ -119,7 +120,7 @@ namespace Cty.World
         public bool AddUnit(Units u)
         {
             if (u == null || ContainsUnit(u)) return false;
-            if (GetCount() >= Capacity && !u.BypassCapacity) return false;
+            if (GetCount() + 1 > Capacity + u.AddCapacity && !u.BypassCapacity) return false;
 
             ContainedUnits.Add(u);
             Radius += u.AddRadius;
@@ -209,6 +210,18 @@ namespace Cty.World
             Position = new Vector2(county.x, county.y);
             Stationed = county;
             if (!county.Armies.Contains(this)) county.Armies.Add(this);
+            SyncUnitPositions();
+        }
+
+        /// <summary>Places a newly-created army at a map position without assigning it to a county.</summary>
+        public void PlaceAt(Vector2 position)
+        {
+            Unstation();
+            Route = null;
+            PendingRoute = null;
+            NextStop = 0;
+            State = Phase.Idle;
+            Position = position;
             SyncUnitPositions();
         }
 
@@ -447,10 +460,17 @@ namespace Cty.World
             }
         }
 
-        public bool AddFood(int f)
+        public bool AddFood(float amount)
         {
-            Food = Mathf.Min(Food + f, FoodStorage);
+            Food = Mathf.Min(Food + Mathf.Max(amount, 0f), FoodStorage);
             return Food >= FoodStorage;
+        }
+
+        public float TakeFood(float amount)
+        {
+            float taken = Mathf.Min(Mathf.Max(amount, 0f), Food);
+            Food -= taken;
+            return taken;
         }
 
         public void Convert()

@@ -173,9 +173,10 @@ public class ArmyHandler : MonoBehaviour
         if (into == null || from == null || ReferenceEquals(into, from)) return false;
 
         string fromKey = KeyOf(from);
-        if (fromKey == null || KeyOf(into) == null) return false;
+        if (fromKey == null || KeyOf(into) == null || into.Side != from.Side || from.AliveCount == 0) return false;
 
         float food = from.FoodStock;   // read it before the units leave: FoodStorage shrinks with them
+        int foodCapacity = from.FoodCapacity;
 
         List<Units> movers = new List<Units>();
         foreach (Units u in from.ContainedUnits)
@@ -188,20 +189,36 @@ public class ArmyHandler : MonoBehaviour
         }
 
         int stayed = 0;
+        int movedFoodSupply = 0;
+        List<Units> moved = new List<Units>();
         foreach (Units u in movers)
         {
-            if (into.AddUnit(u)) from.RemoveUnit(u);
-            else stayed++;
+            if (into.AddUnit(u))
+            {
+                moved.Add(u);
+                movedFoodSupply += u.FoodSupply;
+            }
+            else
+            {
+                stayed++;
+            }
         }
+
+        float foodToMove = foodCapacity > 0
+            ? food * movedFoodSupply / foodCapacity
+            : 0f;
+        float room = Mathf.Max(into.FoodCapacity - into.FoodStock, 0f);
+        float transferredFood = from.TakeFood(Mathf.Min(foodToMove, room));
+        foreach (Units u in moved) from.RemoveUnit(u);
+        into.AddFood(transferredFood);
 
         if (stayed > 0)
         {
             Debug.LogWarning($"Merging '{from.Name}' into '{into.Name}': {stayed} units don't fit its capacity and stay in '{from.Name}'. " +
                              "Commanders add capacity.");
+            if (moved.Count > 0 && ArmiesChanged != null) ArmiesChanged();
             return false;
         }
-
-        into.AddFood(Mathf.FloorToInt(food));
 
         foreach (Reinforcement group in reinforcements)
         {
@@ -216,6 +233,111 @@ public class ArmyHandler : MonoBehaviour
         ArmyPairs.Remove(fromKey);
         if (ArmiesChanged != null) ArmiesChanged();
         return true;
+    }
+
+    /// <summary>
+    /// Moves a selected living subset into a new army at the source's current position. If the source is stationed,
+    /// the new army is stationed in the same county; a split made while moving remains idle at that location.
+    /// </summary>
+    public static Army Split(Army source, string newName, IList<Units> units)
+    {
+        if (source == null || KeyOf(source) == null)
+            return RefuseSplit("the source army must exist in ArmyHandler");
+        if (string.IsNullOrWhiteSpace(newName))
+            return RefuseSplit("the new army needs a name");
+
+        newName = newName.Trim();
+        if (ArmyPairs.ContainsKey(newName))
+            return RefuseSplit($"an army named '{newName}' already exists");
+        if (units == null || units.Count == 0)
+            return RefuseSplit("select at least one unit to split");
+        if (source.Held || SendToArmy.IsSender(source) || SendToArmy.IsTarget(source))
+            return RefuseSplit($"'{source.Name}' is part of a Send To Army order");
+
+        List<Units> selected = new List<Units>();
+        foreach (Units unit in units)
+        {
+            if (unit == null || !unit.Alive || !ContainsUnit(source, unit))
+                return RefuseSplit("every selected unit must be alive and belong to the source army");
+
+            foreach (Units existing in selected)
+            {
+                if (ReferenceEquals(existing, unit))
+                    return RefuseSplit("a unit was selected more than once");
+            }
+            selected.Add(unit);
+        }
+
+        if (selected.Count >= source.AliveCount)
+            return RefuseSplit("the source army must keep at least one living unit");
+
+        selected.Sort((a, b) =>
+        {
+            int bypassOrder = b.BypassCapacity.CompareTo(a.BypassCapacity);
+            return bypassOrder != 0 ? bypassOrder : b.AddCapacity.CompareTo(a.AddCapacity);
+        });
+
+        int newCount = 0;
+        int newCapacity = 0;
+        int movedFoodSupply = 0;
+        foreach (Units unit in selected)
+        {
+            if (!unit.BypassCapacity && newCount + 1 > newCapacity + unit.AddCapacity)
+                return RefuseSplit("the selected units exceed their new army's capacity");
+
+            newCount++;
+            newCapacity += unit.AddCapacity;
+            movedFoodSupply += unit.FoodSupply;
+        }
+
+        Army split = new Army(newName, source.Side);
+        if (source.Stationed != null) split.PlaceAt(source.Stationed);
+        else split.PlaceAt(source.Position);
+
+        int sourceFoodCapacity = source.FoodCapacity;
+        float foodToMove = sourceFoodCapacity > 0
+            ? source.FoodStock * movedFoodSupply / sourceFoodCapacity
+            : 0f;
+        float transferredFood = source.TakeFood(foodToMove);
+
+        List<Units> moved = new List<Units>();
+        foreach (Units unit in selected)
+        {
+            if (!split.AddUnit(unit))
+            {
+                foreach (Units movedUnit in moved)
+                {
+                    split.RemoveUnit(movedUnit);
+                    source.AddUnit(movedUnit);
+                }
+                source.AddFood(transferredFood);
+                split.Disband();
+                Debug.LogError($"ArmyHandler.Split: capacity validation failed while moving units from '{source.Name}'.");
+                return null;
+            }
+            source.RemoveUnit(unit);
+            moved.Add(unit);
+        }
+
+        split.AddFood(transferredFood);
+        ArmyPairs.Add(newName, split);
+        if (ArmiesChanged != null) ArmiesChanged();
+        return split;
+    }
+
+    static bool ContainsUnit(Army army, Units unit)
+    {
+        foreach (Units candidate in army.ContainedUnits)
+        {
+            if (ReferenceEquals(candidate, unit)) return true;
+        }
+        return false;
+    }
+
+    static Army RefuseSplit(string reason)
+    {
+        Debug.LogWarning($"ArmyHandler.Split: {reason}.");
+        return null;
     }
 
     static string KeyOf(Army army)

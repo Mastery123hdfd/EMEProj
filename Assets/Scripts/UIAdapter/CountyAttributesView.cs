@@ -9,8 +9,11 @@ namespace Cty.World
     /// The county info panel. Call DisplayCounty(county) when a county is selected (null clears the panel).
     ///
     /// Elements it looks for in the UI Document (names are case sensitive):
-    ///   countyAttributes       ListView  - the panel itself. An Army dropdown, a "Send To Army" button and a status line
-    ///                                      are added right under it.
+    ///   countyAttributes       ListView  - the county information panel.
+    ///   sendFromArmy           DropdownField - source army for Send To Army.
+    ///   sendToArmy             DropdownField - destination army for Send To Army.
+    ///   SendToArmyButton       Button    - sends the selected source army to the destination.
+    ///   sendToArmyStatus       Label     - result of the last send command.
     ///   createArmy             Button    - opens ArmyCreationMenu
     ///   ArmyCreationMenu       element   - holds TextField ArmyCreationName, Buttons ArmyCreateConfirm / ArmyCreateCancel
     ///   createRoute            Button    - opens RouteCreationMenu and turns route selection on
@@ -35,8 +38,8 @@ namespace Cty.World
         private float refreshTimer;
         private bool bound;
 
-        private VisualElement armyControls;
-        private DropdownField armyDropdown;
+        private DropdownField sendFromArmyDropdown;
+        private DropdownField sendToArmyDropdown;
         private Button sendToArmyButton;
         private Label statusLabel;
 
@@ -129,6 +132,7 @@ namespace Cty.World
             if (routeCreationConfirm != null) routeCreationConfirm.clicked -= OnRouteCreationConfirm;
 
             if (sendToArmyButton != null) sendToArmyButton.clicked -= OnSendToArmyClicked;
+            if (sendFromArmyDropdown != null) sendFromArmyDropdown.UnregisterValueChangedCallback(OnSendFromArmyChanged);
         }
 
         // ------------------------------------------------------------------
@@ -146,7 +150,7 @@ namespace Cty.World
             }
 
             ApplyListBinding();
-            CreateArmyControls();
+            CreateArmyControls(root, report);
         }
 
         private void ApplyListBinding()
@@ -284,92 +288,103 @@ namespace Cty.World
         // Army dropdown and Send To Army
         // ------------------------------------------------------------------
 
-        private void CreateArmyControls()
+        private void CreateArmyControls(VisualElement root, bool report)
         {
-            // Remove existing controls if they were already created.
-            if (armyControls != null) armyControls.RemoveFromHierarchy();
-            if (statusLabel != null) statusLabel.RemoveFromHierarchy();
-            if (sendToArmyButton != null) sendToArmyButton.clicked -= OnSendToArmyClicked;
+            sendFromArmyDropdown = root.Q<DropdownField>("sendFromArmy");
+            sendToArmyDropdown = root.Q<DropdownField>("sendToArmy");
+            sendToArmyButton = root.Q<Button>("SendToArmyButton");
+            statusLabel = root.Q<Label>("sendToArmyStatus");
 
-            armyControls = new VisualElement();
-
-            armyControls.style.flexDirection = FlexDirection.Row;
-            armyControls.style.alignItems = Align.Center;
-            armyControls.style.marginTop = 10;
-
-            // Create dropdown.
-            armyDropdown = new DropdownField("Army");
-            armyDropdown.name = "armyDropdown";
-
-            armyDropdown.style.flexGrow = 1;
-            armyDropdown.style.color = Color.white;
-            armyDropdown.style.fontSize = 18;
-
-            // Create button.
-            sendToArmyButton = new Button();
-            sendToArmyButton.text = "Send To Army";
-
-            sendToArmyButton.style.fontSize = 18;
-            sendToArmyButton.style.color = Color.white;
-            sendToArmyButton.clicked += OnSendToArmyClicked;
-
-            armyControls.Add(armyDropdown);
-            armyControls.Add(sendToArmyButton);
-
-            // Says what happened when Send To Army is pressed.
-            statusLabel = new Label();
-            statusLabel.style.color = Color.white;
-            statusLabel.style.fontSize = 16;
-            statusLabel.style.whiteSpace = WhiteSpace.Normal;
-            statusLabel.style.marginTop = 4;
-
-            // Insert controls immediately after the ListView.
-            VisualElement parent = countyAttributes.parent;
-            if (parent != null)
+            if (report)
             {
-                int index = parent.IndexOf(countyAttributes);
-                parent.Insert(index + 1, armyControls);
-                parent.Insert(index + 2, statusLabel);
+                if (sendFromArmyDropdown == null) Debug.LogError("CountyAttributesView: 'sendFromArmy' DropdownField not found.");
+                if (sendToArmyDropdown == null) Debug.LogError("CountyAttributesView: 'sendToArmy' DropdownField not found.");
+                if (sendToArmyButton == null) Debug.LogError("CountyAttributesView: 'SendToArmyButton' not found.");
+                if (statusLabel == null) Debug.LogError("CountyAttributesView: 'sendToArmyStatus' Label not found.");
             }
+
+            if (sendToArmyButton != null) sendToArmyButton.clicked += OnSendToArmyClicked;
+            if (sendFromArmyDropdown != null) sendFromArmyDropdown.RegisterValueChangedCallback(OnSendFromArmyChanged);
 
             RefreshArmyDropdown();
         }
 
-        // Populate dropdown using ArmyPairs dictionary keys.
+        // Populate both dropdowns using registered armies; the destination excludes the selected source.
         public void RefreshArmyDropdown()
         {
-            if (armyDropdown == null)
-                return;
-
             List<string> keys = new List<string>();
+            foreach (string key in ArmyHandler.ArmyPairs.Keys) keys.Add(key);
 
-            if (ArmyHandler.ArmyPairs != null)
+            if (sendFromArmyDropdown != null)
             {
-                foreach (string key in ArmyHandler.ArmyPairs.Keys)
+                string previousSource = sendFromArmyDropdown.value;
+                SetChoices(sendFromArmyDropdown, keys);
+                string source = keys.Contains(previousSource) ? previousSource : DefaultSource(keys);
+                sendFromArmyDropdown.SetValueWithoutNotify(source);
+            }
+
+            if (sendToArmyDropdown != null)
+            {
+                List<string> targets = new List<string>();
+                foreach (string key in keys)
                 {
-                    keys.Add(key);
+                    if (sendFromArmyDropdown == null || key != sendFromArmyDropdown.value)
+                        targets.Add(key);
+                }
+
+                string previousTarget = sendToArmyDropdown.value;
+                SetChoices(sendToArmyDropdown, targets);
+                sendToArmyDropdown.SetValueWithoutNotify(
+                    targets.Contains(previousTarget) ? previousTarget : targets.Count > 0 ? targets[0] : null);
+            }
+
+            if (sendToArmyButton != null)
+            {
+                Army source;
+                bool canSend = sendFromArmyDropdown != null &&
+                    sendToArmyDropdown != null &&
+                    !string.IsNullOrEmpty(sendFromArmyDropdown.value) &&
+                    ArmyHandler.ArmyPairs.TryGetValue(sendFromArmyDropdown.value, out source) &&
+                    source.AliveCount > 0 &&
+                    sendToArmyDropdown.choices != null &&
+                    sendToArmyDropdown.choices.Count > 0;
+                sendToArmyButton.SetEnabled(canSend);
+            }
+        }
+
+        private static void SetChoices(DropdownField dropdown, List<string> choices)
+        {
+            if (dropdown.choices == null || !SameLines(choices, dropdown.choices))
+                dropdown.choices = choices;
+        }
+
+        private static string DefaultSource(List<string> keys)
+        {
+            County county = Player.selected;
+            if (county != null)
+            {
+                foreach (Army army in county.Armies)
+                {
+                    if (army == null || army.AliveCount == 0) continue;
+                    foreach (string key in keys)
+                    {
+                        if (ArmyHandler.ArmyPairs.TryGetValue(key, out Army registered) &&
+                            ReferenceEquals(registered, army))
+                            return key;
+                    }
                 }
             }
 
-            string previousSelection = armyDropdown.value;
-
-            // Only touch the choices when they changed, so a refresh doesn't disturb an open dropdown.
-            List<string> current = armyDropdown.choices;
-            if (current == null || !SameLines(keys, current))
-                armyDropdown.choices = keys;
-
-            if (keys.Count > 0)
+            foreach (string key in keys)
             {
-                armyDropdown.SetValueWithoutNotify(
-                    keys.Contains(previousSelection)
-                        ? previousSelection
-                        : keys[0]
-                );
+                if (ArmyHandler.ArmyPairs[key].AliveCount > 0) return key;
             }
-            else
-            {
-                armyDropdown.SetValueWithoutNotify(null);
-            }
+            return keys.Count > 0 ? keys[0] : null;
+        }
+
+        private void OnSendFromArmyChanged(ChangeEvent<string> evt)
+        {
+            RefreshArmyDropdown();
         }
 
         private void SetStatus(string text)
@@ -377,26 +392,23 @@ namespace Cty.World
             if (statusLabel != null) statusLabel.text = text;
         }
 
-        // Sends the selected county's own army (County.central) to the army picked in the dropdown.
+        // Sends the selected source army to the selected destination.
         private void OnSendToArmyClicked()
         {
-            County county = Player.selected;
-            if (county == null)
-            {
-                SetStatus("Select a county first.");
-                return;
-            }
-
-            string key = armyDropdown != null ? armyDropdown.value : null;
+            string sourceKey = sendFromArmyDropdown != null ? sendFromArmyDropdown.value : null;
+            string targetKey = sendToArmyDropdown != null ? sendToArmyDropdown.value : null;
+            Army sender;
             Army target;
-            if (string.IsNullOrEmpty(key) || !ArmyHandler.ArmyPairs.TryGetValue(key, out target))
+            if (string.IsNullOrEmpty(sourceKey) || !ArmyHandler.ArmyPairs.TryGetValue(sourceKey, out sender))
             {
-                SetStatus("Pick an army to send to.");
+                SetStatus("Pick a source army.");
                 return;
             }
-
-            // The county's army only exists on the map (and can be sent) once it is registered in ArmyHandler.
-            Army sender = ArmyHandler.EnsureCentral(county);
+            if (string.IsNullOrEmpty(targetKey) || !ArmyHandler.ArmyPairs.TryGetValue(targetKey, out target))
+            {
+                SetStatus("Pick a destination army.");
+                return;
+            }
             if (ReferenceEquals(sender, target))
             {
                 SetStatus("An army can't be sent to itself.");
@@ -408,7 +420,7 @@ namespace Cty.World
                 ? $"Sent '{sender.Name}' to '{target.Name}'."
                 : $"Couldn't send '{sender.Name}' to '{target.Name}'. The Console says why.");
 
-            Redisplay(false);
+            RefreshArmyDropdown();
         }
 
         // ------------------------------------------------------------------
