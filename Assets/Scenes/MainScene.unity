@@ -13666,6 +13666,7 @@ GameObject:
   - component: {fileID: 1713326680}
   - component: {fileID: 1713326679}
   - component: {fileID: 1713326678}
+  - component: {fileID: 1713326685}
   m_Layer: 5
   m_Name: MainMenu
   m_TagString: Untagged
@@ -13835,6 +13836,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.CavalrySpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 472950234}
+  spawnRadiusPixels: 30
+  coordinateUnitsPerPixel: 1
+--- !u!114 &1713326685
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1713326674}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f7cefcb1d0eda904c9cebb23c6268977, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Cty.World.FireSpawner
+  uiDocument: {fileID: 1713326675}
+  nPrefab: {fileID: 1451549358}
   spawnRadiusPixels: 30
   coordinateUnitsPerPixel: 1
 --- !u!1 &1714031489
