@@ -352,15 +352,6 @@ namespace Cty.World
             SetChoices(sendToArmyDropdown, targets);
             sendToArmyDropdown.SetValueWithoutNotify(
                 targets.Contains(previousTarget) ? previousTarget : targets.Count > 0 ? targets[0] : null);
-
-            if (sendToArmyButton != null)
-            {
-                bool canSend = shownCounty != null &&
-                    central.AliveCount > 0 &&
-                    !string.IsNullOrEmpty(sendToArmyDropdown.value) &&
-                    targets.Contains(sendToArmyDropdown.value);
-                sendToArmyButton.SetEnabled(canSend);
-            }
         }
 
         private static void SetChoices(DropdownField dropdown, List<string> choices)
@@ -395,6 +386,11 @@ namespace Cty.World
             if (sender == null)
             {
                 SetStatus("Couldn't prepare the selected county's army.");
+                return;
+            }
+            if (sender.AliveCount == 0)
+            {
+                SetStatus("The selected county's central army has no living units.");
                 return;
             }
             if (ReferenceEquals(sender, target))
