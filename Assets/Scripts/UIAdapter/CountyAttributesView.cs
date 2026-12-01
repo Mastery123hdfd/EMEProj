@@ -386,15 +386,16 @@ namespace Cty.World
                 return;
             }
 
-            Army sender = ArmyHandler.EnsureCentral(shownCounty);
+            Army sender = shownCounty.central;
+            if (sender.AliveCount == 0)
+            {
+                SetStatus("The selected county has no army with living units. Spawn units there first.");
+                return;
+            }
+            sender = ArmyHandler.EnsureCentral(shownCounty);
             if (sender == null)
             {
                 SetStatus("Couldn't prepare the selected county's army.");
-                return;
-            }
-            if (sender.AliveCount == 0)
-            {
-                SetStatus("The selected county's central army has no living units.");
                 return;
             }
             if (ReferenceEquals(sender, target))

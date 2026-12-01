@@ -120,7 +120,8 @@ namespace Cty.World
         public bool AddUnit(Units u)
         {
             if (u == null || ContainsUnit(u)) return false;
-            if (GetCount() + 1 > Capacity + u.AddCapacity && !u.BypassCapacity) return false;
+            // Let the first unit seed an army; later additions must fit its capacity.
+            if (GetCount() > 0 && GetCount() + 1 > Capacity + u.AddCapacity && !u.BypassCapacity) return false;
 
             ContainedUnits.Add(u);
             Radius += u.AddRadius;

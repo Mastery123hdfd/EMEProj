@@ -200,9 +200,8 @@ public class DragCamera:MonoBehaviour
         CountyHandler.ProcessCounty(SelectedCounty);
         Player.selected = SelectedCounty;
 
-        Vector2 selectedPosition = new Vector2(SelectedCounty.x, SelectedCounty.y);
         foreach (UnitSpawnerBase spawner in Main.GetComponents<UnitSpawnerBase>())
-            spawner.SetSelectedCountyPosition(selectedPosition);
+            spawner.SetSelectedCounty(SelectedCounty);
     }
 
     // Raycasts under the mouse and converts the hit's UV to a pixel of the id map.
