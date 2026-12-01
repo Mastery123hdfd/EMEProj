@@ -19,7 +19,7 @@ namespace Cty.World
     ///   1. an entry in the Templates list below (name = unit name),
     ///   2. an active GameObject in the scene named after the unit (e.g. "Infantry"),
     ///   3. a prefab named after the unit in a Resources folder.
-    /// The copy keeps the template's depth (z). A unit is not spawned if no template is found.
+    /// Spawned unit bodies use z=6 regardless of the template's depth. A unit is not spawned if no template is found.
     ///
     /// Don't use this together with GameUI's UnitMenuController: both would react to the same buttons.
     /// </summary>
@@ -177,7 +177,7 @@ namespace Cty.World
             if (unit == null) return;
 
             // The physical GameObject: a copy of the template, which then follows the unit's X, Y.
-            Vector3 position = new Vector3(unit.X, unit.Y, template.transform.position.z);
+            Vector3 position = new Vector3(unit.X, unit.Y, UnitBody.DefaultSpawnZ);
             GameObject body = Instantiate(template, position, template.transform.rotation, Container());
             body.name = key;
             body.SetActive(true);   // a scene object used as a template may be switched off

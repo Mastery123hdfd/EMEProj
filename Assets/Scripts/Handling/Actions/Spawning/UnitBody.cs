@@ -9,6 +9,8 @@ namespace Cty.World
     /// </summary>
     public class UnitBody : MonoBehaviour
     {
+        public const float DefaultSpawnZ = 6f;
+
         public Units Unit { get; private set; }
 
         float z;
