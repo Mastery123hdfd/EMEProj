@@ -24,6 +24,5 @@ public class TickHandler : MonoBehaviour
     }
     void Tick() {
         ArmyHandler.AttackTick();
-    
     }
 }

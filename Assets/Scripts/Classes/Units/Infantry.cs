@@ -1,30 +1,24 @@
-using JetBrains.Annotations;
-using UnityEngine;
-
 namespace Cty.World
 {
-    public class Infantry : Units
+    /// <summary>The standard foot soldier. The numbers are placeholders; change them here.</summary>
+    public class Infantry : MeleeUnit
     {
-        public int AddRadius => 1;
-        public int AddCapacity => 3;
-        public float DeltaSpeed => -0.05f;
-        public float DefaultSpeed => 0.2f;
-        public int FoodConsumption => 3;
-        public int FoodSupply => 2;
-        public bool Side { get; set; } = false;
-        public bool BypassCapacity { get; set; } = false;
-        public int AddDetection => 1;
-        private int AttackRadius;
-        public float X { get; set; }
-        public float Y { get; set; }
-        public float Health { get; set; } = 100f;
-        public int AttackPower { get; set; } = 20;
-        private Army Commanding;
-        public bool Alive { get; set; } = true;
-        public void Attack(Units u) { 
-            
-        }
-        public void Update() { }
+        public override UnitRole Role => UnitRole.Infantry;
 
+        public override int AddRadius => 4;
+        public override int AddCapacity => 0;
+        public override float DeltaSpeed => 0.2f;
+        public override float DefaultSpeed => 0.4f;
+        public override int FoodConsumption => 4;
+        public override int FoodSupply => 1;
+        public override int AddDetection => 5;
+        public string type => "Infantry";
+
+        public Infantry()
+        {
+            Health = 100f;
+            AttackPower = 30;
+            Reach = 3f;
+        }
     }
 }

@@ -47,6 +47,15 @@ namespace Cty.World
     }
 
     /// <summary>
+    /// A unit's list of the enemies it is currently fighting. The General clears and refills it every attack tick,
+    /// nearest enemy first. Units that don't have one yet still work: the General keeps a spare list for them.
+    /// </summary>
+    public interface ITargetList
+    {
+        List<Units> Targets { get; }
+    }
+
+    /// <summary>
     /// Finds a unit's role. Classes that implement IWingUnit declare it themselves. Classes that don't yet
     /// (e.g. older Infantry, Cavalry, Trebuchet, Engineer, Patrol classes) are matched by class name below;
     /// anything unknown becomes a Reserve. Use UnitRoles.Map to register more names.
@@ -71,6 +80,26 @@ namespace Cty.World
         public static void Map(string typeName, UnitRole role)
         {
             byTypeName[typeName] = role;
+        }
+
+        // Roles that never get targets. They stay in their wings and keep their jobs, but they are not handed enemies
+        // and don't fight. Every other role shares the enemy army out between its units (see Commander.AssignTargets).
+        // To make a role fight (or stop fighting), add it to or remove it from this list.
+        static readonly HashSet<UnitRole> noTargets = new HashSet<UnitRole>
+        {
+            UnitRole.Commander,
+            UnitRole.Scout,
+            UnitRole.Engineer,
+        };
+
+        public static bool TakesTargets(UnitRole role)
+        {
+            return !noTargets.Contains(role);
+        }
+
+        public static bool TakesTargets(Units u)
+        {
+            return TakesTargets(Of(u));
         }
 
         public static UnitRole Of(Units u)

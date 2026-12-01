@@ -67,7 +67,7 @@ namespace Cty.Handler
         // Start is called once before the first execution of Update after the MonoBehaviour is created
         void Start()
         {
-            root = GetComponent<UIDocument>().rootVisualElement;
+            root = GameObject.Find("MainMenu").GetComponent<UIDocument>().rootVisualElement;
 
             if (mapCamera == null) mapCamera = Camera.main;
             if (mapQuad == null)

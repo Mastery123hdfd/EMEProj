@@ -7,6 +7,10 @@ namespace Cty.World
 {
     public class County
     {
+        // Counties with y above this on the id map (origin bottom-left) are in the north, which is Jin (side = false).
+        // Everything else is Song (side = true).
+        public const float NorthBorderY = 5000f;
+
         [JsonIgnore] private byte r;
         [JsonIgnore] private byte g;
         [JsonIgnore] private byte b;
@@ -42,8 +46,41 @@ namespace Cty.World
         [JsonIgnore] public float x { get; set; }
         [JsonIgnore] public float y { get; set; }
 
+        // Center of the county as a point, in id map pixels.
+        [JsonIgnore] public Vector2 Position { get { return new Vector2(x, y); } }
+
         // Armies currently stationed at this county (shown by CountyHandler).
         [JsonIgnore] public List<Army> Armies { get; } = new List<Army>();
+
+        // Which side holds the county: true = Song, false = Jin. Until it is set (for example when the county is
+        // conquered), it follows the county's position: north of NorthBorderY is Jin. It is worked out on use, not at
+        // construction, because x / y are only filled in after the county is loaded.
+        [JsonIgnore]
+        public bool side
+        {
+            get { return sideSet ? sideValue : y <= NorthBorderY; }
+            set { sideValue = value; sideSet = true; }
+        }
+        private bool sideValue;
+        private bool sideSet;
+
+        // The county's own army. Created the first time it is used (so counties loaded from the JSON have one too, and
+        // not every county builds an army at start-up), on the county's side. It is not placed in the county or added to
+        // ArmyHandler.ArmyPairs; whoever uses it does that.
+        [JsonIgnore]
+        public Army central
+        {
+            get
+            {
+                if (centralArmy == null) centralArmy = new Army(name, side);
+                return centralArmy;
+            }
+            set { centralArmy = value; }
+        }
+        private Army centralArmy;
+
+        // Part of a Grain point already taken but not yet subtracted (Grain is a whole number).
+        private float grainDebt;
 
 
         public County() { }
@@ -62,9 +99,25 @@ namespace Cty.World
         public void SetMapArea(long pixels, float centerX, float centerY)
         {
             Area = pixels;
-            Population = (int)System.Math.Min(pixels, int.MaxValue);
+            Population = (int)(System.Math.Min(pixels, int.MaxValue) *Random.Range(0.75f,2f));
             x = centerX;
             y = centerY;
+        }
+
+        // Takes grain out of the county's stock, for an army to eat. The stock is Grain / 100 * Population;
+        // returns how much was actually taken (less than asked if the stock runs out).
+        public float TakeGrain(float units)
+        {
+            if (units <= 0f || Population <= 0 || Grain <= 0) return 0f;
+
+            float stock = Grain / 100f * Population;
+            float taken = Mathf.Min(units, stock);
+
+            float points = taken * 100f / Population + grainDebt;
+            int whole = (int)points;
+            grainDebt = points - whole;
+            Grain = Mathf.Max(0, Grain - whole);
+            return taken;
         }
 
         // Id -> color bytes: R = low byte, G = middle byte, B = high byte.

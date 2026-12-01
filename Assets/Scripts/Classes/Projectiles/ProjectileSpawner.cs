@@ -56,6 +56,36 @@ namespace Cty.World
             return true;
         }
 
+        /// <summary>
+        /// Spawns a copy of the named projectile and throws it on an arc (see ArcProjectile): it flies over the ground to
+        /// 'landing' at the given launch angle and gravity, and splashes there. Returns false if no template exists.
+        /// </summary>
+        public static bool LaunchArc(string projectileName, Units owner, Vector2 from, Vector2 landing,
+                                     float launchSpeed, float launchAngleDegrees, float gravity,
+                                     float damage, float splashRadius)
+        {
+            GameObject template = FindTemplate(projectileName);
+            if (template == null)
+            {
+                if (reported.Add(projectileName))
+                    Debug.LogError($"ProjectileSpawner: no template for '{projectileName}'. Add an entry to the ProjectileSpawner in the scene, or put a prefab with that name in a Resources folder.");
+                return false;
+            }
+
+            Vector3 position = new Vector3(from.x, from.y, template.transform.position.z);
+            GameObject go = Instantiate(template, position, Quaternion.identity);
+            go.SetActive(true);   // a scene object used as a template may be switched off
+
+            // An arcing projectile must not also fly straight, so drop the flat-shot component if the template has one.
+            Projectile flat = go.GetComponent<Projectile>();
+            if (flat != null) Destroy(flat);
+
+            ArcProjectile arc = go.GetComponent<ArcProjectile>();
+            if (arc == null) arc = go.AddComponent<ArcProjectile>();
+            arc.Launch(owner, from, landing, launchSpeed, launchAngleDegrees, gravity, damage, splashRadius);
+            return true;
+        }
+
         static GameObject FindTemplate(string projectileName)
         {
             if (instance != null)

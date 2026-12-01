@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 using Cty.DoubleClick;
 using Cty.World;
 using Cty.Handler;
+using UnityEngine.UIElements;
 
 public class DragCamera:MonoBehaviour
 {
@@ -26,6 +27,7 @@ public class DragCamera:MonoBehaviour
 
     private GameObject mapObject;
     private GameObject textureObject;
+    GameObject Main;
     private float camangle;
     private float targetHeight;
     private Plane map;
@@ -40,6 +42,7 @@ public class DragCamera:MonoBehaviour
     private IdMap idMap;
     private int pulse = 0;
     private readonly Dictionary<int,int> votes = new Dictionary<int,int>();
+    [SerializeField] private CountyAttributesView attributesView;
     ///private PaintFill paintFill;
     public County SelectedCounty { get; private set; }
 
@@ -52,6 +55,7 @@ public class DragCamera:MonoBehaviour
         idMap = IdMap.Load(idMapResource);
         ValidateSetup();
         //paintFill = GameObject.Find("Initializer").GetComponent<PaintFill>();
+        Main = GameObject.Find("MainMenu");
     }
 
     // Logs the setup problems that make clicks land on the wrong pixel.
@@ -189,7 +193,20 @@ public class DragCamera:MonoBehaviour
         SelectedCounty = WorldHandler.counties[bestId];
         int sampled = (2 * rad + 1) * (2 * rad + 1);
         Debug.Log($"Selected id {bestId}: {SelectedCounty.name} ({SelectedCounty.ParentPrefectureName}, {SelectedCounty.ParentProvinceName}). Clicked pixel ({px},{py}) has id {centerId}; {bestVotes} of {sampled} sampled pixels agree");
+        
+        attributesView.DisplayCounty(SelectedCounty);
+        if(Player.RouteSelection) Player.RouteSel.Add(SelectedCounty);
         CountyHandler.ProcessCounty(SelectedCounty);
+        Player.selected = SelectedCounty;
+
+        Main.GetComponent<InfantrySpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<CrossbowSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<FireSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<TrebuchetSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<EngineerSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<CommanderSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<PatrolSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Main.GetComponent<CavalrySpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
     }
 
     // Raycasts under the mouse and converts the hit's UV to a pixel of the id map.

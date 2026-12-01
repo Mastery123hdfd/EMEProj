@@ -1,5 +1,8 @@
+using NUnit.Framework;
 using System;
 using UnityEngine;
+using System.Collections.Generic;
+using UnityEditor;
 
 namespace Cty.World
 {
@@ -14,7 +17,7 @@ namespace Cty.World
         public bool Side { get; set; }
         public bool BypassCapacity { get; set; }
         public void Convert() {
-            Side = !Side;   
+            Side = !Side;
         }
         public int AddDetection { get; }
         public float X { get; set; }
@@ -23,6 +26,12 @@ namespace Cty.World
         public int AttackPower { get; set; }
         public bool Alive { get; set; }
         public void Attack(Units u);
+        public string type { get; }
+
+        public List<Units> Targets { get; set; }
         public void Update();
+
+        public GameObject GO { get; set; }
+        public void SetCoordinates(float x, float y);
     }
 } 

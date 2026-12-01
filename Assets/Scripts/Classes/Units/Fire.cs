@@ -1,9 +1,10 @@
 using Cty.World;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Cty.World
 {
-    public class Fire : Units, IWingUnit, ITargetFilter
+    public class Fire : MonoBehaviour, Units, IWingUnit, ITargetFilter
     {
         public int AddRadius => 6;
         public int AddCapacity => -2;
@@ -17,8 +18,13 @@ namespace Cty.World
         public float X { get; set; }
         public float Y { get; set; }
         public float Health { get; set; } = 100f;
+
+        public string type => "Fire";
+
+        public GameObject GO { get; set; }
         public int AttackPower { get; set; } = 100;   // each Fire projectile deals 100 damage
         public bool Alive { get; set; } = true;
+        public List<Units> Targets { get; set; }
 
         // Fire weapons stand in the Center wing, in its front row, and can only shoot straight ahead.
         public UnitRole Role => UnitRole.FireWeapon;
@@ -39,9 +45,20 @@ namespace Cty.World
             weapon.TryFire(this, u, Facing, AttackPower);
         }
 
+        public void SetCoordinates(float x, float y)
+        {
+            X = x;
+            Y = y;
+
+        }
         public void Update()
         {
             Alive = Health > 0;
+            transform.position = new Vector3(
+                X,
+                Y,
+                transform.position.z
+            );
         }
     }
 }

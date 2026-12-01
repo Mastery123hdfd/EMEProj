@@ -1,106 +1,488 @@
-using NUnit.Framework;
-using UnityEngine;
-using Cty.World;
 using System.Collections.Generic;
-using System;
-using Unity.VisualScripting;
-using NetTopologySuite.Shape.Fractal;
+using UnityEngine;
+
 namespace Cty.World
 {
+    /// <summary>
+    /// A group of units. It stands in a county or travels along a Route, feeding from each county it stops in.
+    /// Positions are in id map pixels, the same as County.x / County.y. Everything runs at game speed
+    /// (WorldHandler.SpeedModifier).
+    ///
+    /// Route rules: SetRoute starts the route at once if the army is idle. If the army is already running a route,
+    /// the new one is stored and takes over when the army next arrives at a stop (it finishes feeding there first,
+    /// then heads for the new route's first county).
+    /// </summary>
     public class Army
     {
+        public enum Phase { Idle, Moving, Feeding }
+
+        public struct UnitCount
+        {
+            public string Type;
+            public int Alive;
+            public int Dead;
+        }
+
+        // ---- Tuning (placeholders) -----------------------------------------------------------------------
+        /// <summary>Map pixels travelled per second for each point of Speed.</summary>
+        public static float PixelsPerSpeed = 20f;
+        /// <summary>Army speed before the units' DeltaSpeed values are added.</summary>
+        public static float BaseSpeed = 0.3f;
+        public const float MinSpeed = 0.05f;
+        /// <summary>Food is eaten once every this many game seconds.</summary>
+        public const float FoodSecondsPerTick = 10f;
+        /// <summary>Within this many pixels of a stop counts as arrived.</summary>
+        public const float ArriveDistance = 0.5f;
+
         public List<Units> ContainedUnits = new List<Units>();
-        private int Radius;
+        private int Radius;                // 'radar range' this army uses to detect other armies
         private int Capacity;
         private int FoodConsumption;
         private int FoodStorage;
-        private int Food;
-        private int X;
-        private int Y;
-        private float Speed;
+        private float Food;
         public string Name;
-        public float Angle;
+        public float Angle;                // direction of travel, radians
         public int Hostility;
-        private static System.Random Rand = new System.Random();
-        private Route r;
-        private int stop;
-        public int DetectionRadius;
+        private static readonly System.Random Rand = new System.Random();
+        public int DetectionRadius;        // how far away other armies can detect this one
         private bool side;
         public Army enemy;
-        public bool Alive;
 
         private Commander General;
-        
-        public Army(string Name, bool side) {
+        private float foodTimer;
+
+        public Army(string Name, bool side)
+        {
             this.Name = Name;
             this.side = side;
         }
-        public bool AddUnit(Units u) {
 
-            if (GetCount() == Capacity && !u.BypassCapacity) return false;
+        // ---- State ---------------------------------------------------------------------------------------
+        public bool Side { get { return side; } }
+        public bool Alive { get; private set; }
+        public int RadarRadius { get { return Radius; } }
+        public Vector2 Position { get; private set; }
+        /// <summary>The county the army is standing in, or null while it is travelling.</summary>
+        public County Stationed { get; private set; }
+
+        public Route Route { get; private set; }
+        /// <summary>A route waiting to take over when the army reaches its next stop.</summary>
+        public Route PendingRoute { get; private set; }
+        /// <summary>Index of the stop the army is at (Feeding) or heading to (Moving).</summary>
+        public int NextStop { get; private set; }
+        public Phase State { get; private set; } = Phase.Idle;
+
+        /// <summary>
+        /// True while another army has been sent to this one (see SendToArmy). A held army carries on to its next stop,
+        /// waits there instead of moving on (it still feeds), and takes no new routes, until every hold is released.
+        /// An army with no route just stays where it is and takes no routes.
+        /// </summary>
+        public bool Held { get { return holds > 0; } }
+        int holds;
+
+        /// <summary>How much food the army is carrying right now (FoodStorage is the most it can hold).</summary>
+        public float FoodStock { get { return Food; } }
+
+        /// <summary>The county the army is at or heading to on its route.</summary>
+        public County NextStopCounty { get { return Route != null ? Route.GetCounty(NextStop) : null; } }
+
+        /// <summary>Army speed: BaseSpeed plus every living unit's DeltaSpeed, never below MinSpeed.</summary>
+        public float Speed
+        {
+            get
+            {
+                float s = BaseSpeed;
+                foreach (Units u in ContainedUnits)
+                {
+                    if (u.Alive) s += u.DeltaSpeed;
+                }
+                return Mathf.Max(s, MinSpeed);
+            }
+        }
+
+        public int GetCount() { return ContainedUnits.Count; }
+
+        public int AliveCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (Units u in ContainedUnits)
+                {
+                    if (u.Alive) n++;
+                }
+                return n;
+            }
+        }
+
+        // ---- Units ---------------------------------------------------------------------------------------
+        public bool AddUnit(Units u)
+        {
+            if (u == null || ContainsUnit(u)) return false;
+            if (GetCount() >= Capacity && !u.BypassCapacity) return false;
+
             ContainedUnits.Add(u);
             Radius += u.AddRadius;
             Capacity += u.AddCapacity;
-            Speed += u.DeltaSpeed;
             FoodStorage += u.FoodSupply;
             FoodConsumption += u.FoodConsumption;
-            Speed = Math.Max(Speed - u.DeltaSpeed, 0.00001f);
             DetectionRadius += u.AddDetection;
+            u.Side = side;
+            u.X = Position.x;
+            u.Y = Position.y;
 
-            if (u is Commander && General == null) { General = (Commander)u; General.SetArmy(this); }
-
+            // The first Commander becomes the General; any more only add capacity.
+            Commander commander = u as Commander;
+            if (commander != null && General == null)
+            {
+                General = commander;
+                General.SetArmy(this);
+            }
             return true;
         }
-        private  void Move() {
-            X += (int)Math.Floor(Speed * Mathf.Cos(Angle));
-            Y += (int)Math.Floor(Speed * Mathf.Sin(Angle));
+
+        bool ContainsUnit(Units u)
+        {
+            foreach (Units own in ContainedUnits)
+            {
+                if (ReferenceEquals(own, u)) return true;
+            }
+            return false;
         }
-        private void SetRoute(Route nr) { r = nr; stop = 0; }
-        private void checkAlive() {
-            foreach (var u in ContainedUnits) { if (u.Alive) Alive = true; break; }
+
+        /// <summary>Takes a unit out of the army and takes back what it added (radius, capacity, food, detection).</summary>
+        public bool RemoveUnit(Units u)
+        {
+            int index = ContainedUnits.FindIndex(own => ReferenceEquals(own, u));
+            if (index < 0) return false;
+
+            ContainedUnits.RemoveAt(index);
+            Radius -= u.AddRadius;
+            Capacity -= u.AddCapacity;
+            FoodStorage -= u.FoodSupply;
+            FoodConsumption -= u.FoodConsumption;
+            DetectionRadius -= u.AddDetection;
+            Food = Mathf.Min(Food, FoodStorage);
+
+            if (ReferenceEquals(u, General))
+            {
+                General = null;
+                PromoteGeneral();   // another living Commander takes over, if there is one
+            }
+            return true;
+        }
+
+        /// <summary>Takes the army off the map: it leaves its county, drops its routes and stops. Used when it merges into another.</summary>
+        public void Disband()
+        {
+            Unstation();
+            Route = null;
+            PendingRoute = null;
+            State = Phase.Idle;
+            enemy = null;
+            General = null;
             Alive = false;
+            holds = 0;
         }
-        
+
+        /// <summary>Unit counts by type, alive and dead, in the order the types first joined.</summary>
+        public List<UnitCount> Summary()
+        {
+            List<UnitCount> list = new List<UnitCount>();
+            foreach (Units u in ContainedUnits)
+            {
+                string type = u.GetType().Name;
+                int index = list.FindIndex(c => c.Type == type);
+                UnitCount count = index >= 0 ? list[index] : new UnitCount { Type = type };
+                if (u.Alive) count.Alive++; else count.Dead++;
+                if (index >= 0) list[index] = count; else list.Add(count);
+            }
+            return list;
+        }
+
+        // ---- Place and route -----------------------------------------------------------------------------
+        /// <summary>Puts the army in this county (used when it is created).</summary>
+        public void PlaceAt(County county)
+        {
+            if (county == null) return;
+            Unstation();
+            Position = new Vector2(county.x, county.y);
+            Stationed = county;
+            if (!county.Armies.Contains(this)) county.Armies.Add(this);
+            SyncUnitPositions();
+        }
+
+        void Unstation()
+        {
+            if (Stationed == null) return;
+            Stationed.Armies.Remove(this);
+            Stationed = null;
+        }
+
+        void SyncUnitPositions()
+        {
+            foreach (Units u in ContainedUnits)
+            {
+                u.X = Position.x;
+                u.Y = Position.y;
+            }
+        }
+
+        public void SetRoute(Route route)
+        {
+            if (route == null || route.Count == 0) return;
+
+            if (Held)
+            {
+                Debug.LogWarning($"Army '{Name}' is waiting for another army to reach it, so it takes no new route yet.");
+                return;
+            }
+
+            if (State == Phase.Idle)
+            {
+                StartRoute(route);
+            }
+            else
+            {
+                // Already running a route: the change takes effect at the next stop.
+                PendingRoute = route;
+            }
+        }
+
+        void StartRoute(Route route)
+        {
+            Route = route;
+            PendingRoute = null;
+            NextStop = 0;
+            if (Stationed != null && route.GetCounty(0) == Stationed) NextStop = 1;   // already at its first stop
+
+            if (NextStop >= route.Count)
+            {
+                State = Phase.Idle;
+                return;
+            }
+            Unstation();
+            State = Phase.Moving;
+        }
+
+        /// <summary>
+        /// Starts this route right now, dropping the current route and any waiting one, wherever the army is
+        /// (SetRoute would wait for the next stop). Used for temporary routes such as SendToArmy's.
+        /// </summary>
+        public void Redirect(Route route)
+        {
+            if (route == null || route.Count == 0) return;
+            StartRoute(route);
+        }
+
+        /// <summary>Holds the army (see Held). Every Hold needs a matching Release.</summary>
+        public void Hold()
+        {
+            holds++;
+        }
+
+        public void Release()
+        {
+            if (holds > 0) holds--;
+        }
+
+        /// <summary>Seconds until the army reaches stop j of its current route, or infinity if it never will.</summary>
+        public float SecondsToStop(int j)
+        {
+            if (Route == null || State == Phase.Idle || j < NextStop || j >= Route.Count) return float.PositiveInfinity;
+
+            float pixelsPerSecond = Speed * PixelsPerSpeed;
+            if (pixelsPerSecond <= 0f) return float.PositiveInfinity;
+
+            float distance;
+            if (State == Phase.Feeding)
+            {
+                if (j == NextStop) return 0f;   // it is there now
+                distance = Route.LengthBetween(NextStop, j);
+            }
+            else
+            {
+                distance = Vector2.Distance(Position, Route.StopPosition(NextStop)) + Route.LengthBetween(NextStop, j);
+            }
+            return distance / pixelsPerSecond;
+        }
+
+        // ---- Per-frame update ------------------------------------------------------------------------------
         public void Update()
         {
-            checkAlive();
-            if (General != null) General.Tick(X, Y);
-            if (r != null) {
-                if (r.GetCounty(stop / 10).x == this.X && r.GetCounty(stop / 10).y == this.Y && stop % 10 == 5)
+            float dt = Time.deltaTime * WorldHandler.SpeedModifier;
+
+            UpdateAlive();
+            if (ContainedUnits.Count == 0) return;
+
+            TickFood(dt);
+
+            switch (State)
+            {
+                case Phase.Moving:
+                    if (Alive) UpdateMoving(dt);
+                    break;
+                case Phase.Feeding:
+                    if (Feed(dt) && !Held) Depart();   // a held army waits at its stop
+                    break;
+                default:
+                    if (Stationed != null) Feed(dt);   // an idle army still eats from the county it stands in
+                    break;
+            }
+        }
+
+        void UpdateAlive()
+        {
+            bool any = false;
+            foreach (Units u in ContainedUnits)
+            {
+                u.Update();   // refreshes Alive from Health
+                if (u.Alive) any = true;
+            }
+            Alive = any;
+
+            if (General != null && !General.Alive) PromoteGeneral();
+        }
+
+        void PromoteGeneral()
+        {
+            General = null;
+            foreach (Units u in ContainedUnits)
+            {
+                Commander c = u as Commander;
+                if (c != null && c.Alive)
                 {
-                    stop += 5;
-                }
-                else {
-                    Move();
+                    General = c;
+                    General.SetArmy(this);
+                    return;
                 }
             }
-            if (stop % 10 == 5) {
-                //Higher Population -> Faster feeding, but with a curve
-                int amt = Math.Min(r.GetCounty(stop / 10).Population / 100,1)*100;
-                r.GetCounty(stop / 10).Grain -= amt;
-                if (AddFood(amt)) stop += 5;
-                Angle = Mathf.Atan((r.GetCounty(stop / 10).x - X) / (r.GetCounty(stop / 10).y - Y));
+        }
+
+        void UpdateMoving(float dt)
+        {
+            County target = NextStopCounty;
+            if (target == null)
+            {
+                State = Phase.Idle;
+                return;
             }
 
-            Food -= FoodConsumption;
-            if (Food < 0) { Hostility++; }
-            if (Rand.Next(0, 100) < Hostility) { this.Convert(); }
+            Vector2 goal = new Vector2(target.x, target.y);
+            Vector2 delta = goal - Position;
+            float step = Speed * PixelsPerSpeed * dt;
+
+            if (delta.sqrMagnitude > 0.0001f) Angle = Mathf.Atan2(delta.y, delta.x);
+
+            if (delta.magnitude <= step + ArriveDistance)
+            {
+                // Arrived: stand in the county and start feeding.
+                Position = goal;
+                Stationed = target;
+                if (!target.Armies.Contains(this)) target.Armies.Add(this);
+                SyncUnitPositions();
+                State = Phase.Feeding;
+            }
+            else
+            {
+                Position += delta.normalized * step;
+            }
         }
-        public bool AddFood(int f) { Food += f; Food = Food > FoodStorage ? FoodStorage : Food; return Food == FoodStorage; }
-        public void Convert() { foreach(Units u in ContainedUnits) { u.Convert(); side = !side; } }
-        public int GetCount() { return ContainedUnits.Count; }
+
+        // Takes food from the county. Returns true when the army is full or the county has nothing left to give.
+        bool Feed(float dt)
+        {
+            if (Food >= FoodStorage) return true;
+            if (dt <= 0f) return false;
+
+            County county = Stationed;
+            if (county == null || county.Population <= 0 || county.Grain <= 0) return true;
+
+            // Higher population -> faster feeding, with a curve.
+            float want = Mathf.Min(Mathf.Sqrt(county.Population) * dt, FoodStorage - Food);
+            float got = county.TakeGrain(want);
+            Food += got;
+            return got <= 0f || Food >= FoodStorage;
+        }
+
+        // Done feeding: take on a waiting route, then head for the next stop (or finish the route).
+        void Depart()
+        {
+            if (PendingRoute != null)
+            {
+                Route = PendingRoute;
+                PendingRoute = null;
+                NextStop = 0;
+                if (Route.GetCounty(0) == Stationed) NextStop = 1;
+            }
+            else
+            {
+                NextStop++;
+            }
+
+            if (Route == null || NextStop >= Route.Count)
+            {
+                State = Phase.Idle;   // route finished; the army stays in this county
+                return;
+            }
+
+            Unstation();
+            State = Phase.Moving;
+        }
+
+        // ---- Food, hunger and conversion -----------------------------------------------------------------
+        void TickFood(float dt)
+        {
+            foodTimer += dt;
+            while (foodTimer >= FoodSecondsPerTick)
+            {
+                foodTimer -= FoodSecondsPerTick;
+                Food -= FoodConsumption;
+                if (Food < 0f)
+                {
+                    Food = 0f;
+                    Hostility++;   // starving
+                }
+                if (Rand.Next(0, 100) < Hostility) Convert();
+            }
+        }
+
+        public bool AddFood(int f)
+        {
+            Food = Mathf.Min(Food + f, FoodStorage);
+            return Food >= FoodStorage;
+        }
+
+        public void Convert()
+        {
+            foreach (Units u in ContainedUnits) u.Convert();
+            side = !side;
+            enemy = null;
+            Hostility = 0;
+        }
+
+        // ---- Fighting ------------------------------------------------------------------------------------
+        /// <summary>One attack tick (called by ArmyHandler on a timer). The General lines the army up and hands out targets.</summary>
+        public void Attack()
+        {
+            if (General != null && Alive) General.Tick(Position.x, Position.y);
+        }
+
         public bool Equals(Army a)
         {
-            if(a == null) return false;
-            if(a == this) return true;
-            if(a.GetCount() != GetCount()) return false;
-            for(int i = 0; i < ContainedUnits.Count; i++) { if (!ContainedUnits[i].Equals(a.ContainedUnits[i])) return false; }
+            if (a == null) return false;
+            if (ReferenceEquals(a, this)) return true;
+            if (a.GetCount() != GetCount()) return false;
+            for (int i = 0; i < ContainedUnits.Count; i++)
+            {
+                if (!ContainedUnits[i].Equals(a.ContainedUnits[i])) return false;
+            }
             return true;
-
         }
-        public void Attack() { 
-            
-        
+
+        public override string ToString()
+        {
+            return Name;
         }
     }
 }

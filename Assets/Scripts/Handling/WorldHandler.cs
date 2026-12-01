@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Newtonsoft.Json;
 using Cty.World;
+using Cty.Handler;
 
 public class WorldHandler : MonoBehaviour
 {
@@ -11,6 +12,7 @@ public class WorldHandler : MonoBehaviour
     static public bool logged = false;
     static public int idMapWidth;   // id map size in pixels, set when the map is loaded.
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
+
     static public float SpeedModifier {get; set;}
 
     const int StartingGrain = 100;
@@ -48,6 +50,7 @@ public class WorldHandler : MonoBehaviour
 
     void Start()
     {
+        CountyHandler ch = new CountyHandler(); //Awaken
         // Already loaded (a second WorldHandler in the scene, or domain reload is disabled).
         if (logged) return;
 
@@ -224,6 +227,8 @@ public class WorldHandler : MonoBehaviour
             }
             RegionStats s = item.Value;
             county.Area = (int)System.Math.Min(s.count,int.MaxValue);
+            county.Population = (int)(county.Area * Random.Range(0.7f, 1.6f));
+
             
             county.Grain = (int)(county.Population * county.Area / 100);
             county.SetMapArea(s.count, (float)(s.sumX / s.count), (float)(s.sumY / s.count));
