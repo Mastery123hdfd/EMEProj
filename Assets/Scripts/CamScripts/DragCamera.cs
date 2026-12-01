@@ -199,14 +199,9 @@ public class DragCamera:MonoBehaviour
         CountyHandler.ProcessCounty(SelectedCounty);
         Player.selected = SelectedCounty;
 
-        Main.GetComponent<InfantrySpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<CrossbowSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<FireSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<TrebuchetSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<EngineerSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<CommanderSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<PatrolSpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
-        Main.GetComponent<CavalrySpawner>().SetSelectedCountyPosition(new Vector2(SelectedCounty.x, SelectedCounty.y));
+        Vector2 selectedPosition = new Vector2(SelectedCounty.x, SelectedCounty.y);
+        foreach (UnitSpawnerBase spawner in Main.GetComponents<UnitSpawnerBase>())
+            spawner.SetSelectedCountyPosition(selectedPosition);
     }
 
     // Raycasts under the mouse and converts the hit's UV to a pixel of the id map.

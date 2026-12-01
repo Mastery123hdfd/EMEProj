@@ -260,15 +260,8 @@ public class ArmyHandler : MonoBehaviour
             return null;
         }
 
-        Units unit = UnitFactory.Create(unitType);
         Vector2 offset = UnityEngine.Random.insideUnitCircle * Mathf.Max(radius, 0f);
-        unit.Side = at.side;
-        unit.X = at.x + offset.x;
-        unit.Y = at.y + offset.y;
-
-        key = unitType + "-" + (++unitCounter);
-        UnitPairs[key] = unit;
-        return unit;
+        return CreateUnit(unitType, at.side, at.x + offset.x, at.y + offset.y, out key);
     }
 
     /// <summary>
@@ -287,19 +280,25 @@ public class ArmyHandler : MonoBehaviour
         Reinforcement group = new Reinforcement(unitType, army, new Vector2(at.x, at.y));
         for (int i = 0; i < count; i++)
         {
-            Units unit = UnitFactory.Create(unitType);
-            unit.Side = army.Side;
-            unit.X = at.x;
-            unit.Y = at.y;
-
-            string key = unitType + "-" + (++unitCounter);
-            UnitPairs[key] = unit;
+            Units unit = CreateUnit(unitType, army.Side, at.x, at.y, out string key);
             group.Add(key, unit);
         }
 
         reinforcements.Add(group);
         group.Begin();
         return group;
+    }
+
+    static Units CreateUnit(string unitType, bool side, float x, float y, out string key)
+    {
+        Units unit = UnitFactory.Create(unitType);
+        unit.Side = side;
+        unit.X = x;
+        unit.Y = y;
+
+        key = unitType + "-" + (++unitCounter);
+        UnitPairs[key] = unit;
+        return unit;
     }
 }
 
