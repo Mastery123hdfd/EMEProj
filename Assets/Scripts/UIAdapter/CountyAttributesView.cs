@@ -80,7 +80,12 @@ namespace Cty.World
 
             VisualElement root = GetRoot(report);
             if (root == null) return;
-            if (!report && root.childCount == 0) return;   // not built yet
+            if (root.childCount == 0)
+            {
+                if (report)
+                    Debug.LogWarning("CountyAttributesView: the UI document has not built its visual tree yet; binding will retry.");
+                return;
+            }
 
             bound = true;
 
@@ -282,8 +287,14 @@ namespace Cty.World
 
         private void Update()
         {
+            if (!bound)
+            {
+                Bind(false);
+                return;
+            }
+
             if (armyRouteMenus != null) armyRouteMenus.Update();
-            if (!bound || shownCounty == null || refreshSeconds <= 0f) return;
+            if (shownCounty == null || refreshSeconds <= 0f) return;
 
             refreshTimer += Time.unscaledDeltaTime;
             if (refreshTimer < refreshSeconds) return;
@@ -591,8 +602,9 @@ namespace Cty.World
             {
                 Player.RouteSel.Clear();
                 if (routeCreationName != null) routeCreationName.value = "";
-                routeCreationMenu.style.display = DisplayStyle.Flex;
             }
+            routeCreationMenu.style.display = DisplayStyle.Flex;
+            routeCreationMenu.BringToFront();
             Player.RouteSelection = true;
         }
     }
