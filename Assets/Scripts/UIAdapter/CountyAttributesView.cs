@@ -24,6 +24,7 @@ namespace Cty.World
     public class CountyAttributesView : MonoBehaviour
     {
         [SerializeField] private UIDocument uiDocument;
+        [SerializeField] private Texture2D routeMap;
         [Tooltip("Seconds between refreshes of the county on show (population, grain, armies). 0 = only when DisplayCounty is called.")]
         [SerializeField] private float refreshSeconds = 0.5f;
 
@@ -33,6 +34,7 @@ namespace Cty.World
         private County shownCounty;
         private float refreshTimer;
         private bool bound;
+        private ArmyRouteMenusController armyRouteMenus;
 
         private VisualElement armyControls;
         private DropdownField sendToArmyDropdown;
@@ -85,6 +87,7 @@ namespace Cty.World
             BindArmyCreation(root, report);
             BindRouteCreation(root, report);
             BindList(root, report);
+            armyRouteMenus = new ArmyRouteMenusController(root, routeMap);
 
             ArmyHandler.ArmiesChanged += OnArmiesChanged;
         }
@@ -117,6 +120,11 @@ namespace Cty.World
             bound = false;
 
             ArmyHandler.ArmiesChanged -= OnArmiesChanged;
+            if (armyRouteMenus != null)
+            {
+                armyRouteMenus.Dispose();
+                armyRouteMenus = null;
+            }
 
             if (createArmyButton != null) createArmyButton.clicked -= OpenArmyCreationMenu;
             if (armyCreateConfirm != null) armyCreateConfirm.clicked -= ConfirmArmyCreation;
@@ -274,6 +282,7 @@ namespace Cty.World
 
         private void Update()
         {
+            if (armyRouteMenus != null) armyRouteMenus.Update();
             if (!bound || shownCounty == null || refreshSeconds <= 0f) return;
 
             refreshTimer += Time.unscaledDeltaTime;
