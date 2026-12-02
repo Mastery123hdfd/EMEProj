@@ -54,6 +54,8 @@ namespace Cty.World
         private Button routeCreationEnd;
         private Button routeCreationConfirm;
 
+        private int color = 0xBCBCBC;
+
         // ------------------------------------------------------------------
         // Setup
         // ------------------------------------------------------------------
@@ -578,6 +580,11 @@ namespace Cty.World
             Player.RouteSelection = false;
             Player.RouteSel.Clear();
             if (routeCreationName != null) routeCreationName.value = "";
+            routeCreationMenu.style.backgroundColor = new Color(
+    ((color >> 16) & 0xFF) / 255f,
+    ((color >> 8) & 0xFF) / 255f,
+    (color & 0xFF) / 255f
+);
             HideRouteMenu();
         }
 
@@ -603,7 +610,8 @@ namespace Cty.World
                 Player.RouteSel.Clear();
                 if (routeCreationName != null) routeCreationName.value = "";
             }
-            routeCreationMenu.style.display = DisplayStyle.Flex;
+            //routeCreationMenu.style.display = DisplayStyle.Flex;
+            routeCreationMenu.style.backgroundColor = Color.orange;
             routeCreationMenu.BringToFront();
             Player.RouteSelection = true;
         }
