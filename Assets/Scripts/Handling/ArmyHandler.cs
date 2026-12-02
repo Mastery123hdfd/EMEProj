@@ -178,6 +178,9 @@ public class ArmyHandler : MonoBehaviour
         float food = from.FoodStock;   // read it before the units leave: FoodStorage shrinks with them
         int foodCapacity = from.FoodCapacity;
 
+        if (into.GetCount() == 0)
+            into.SetPosition(from.Position);
+
         List<Units> movers = new List<Units>();
         foreach (Units u in from.ContainedUnits)
         {

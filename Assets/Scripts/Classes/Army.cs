@@ -226,6 +226,14 @@ namespace Cty.World
             SyncUnitPositions();
         }
 
+        internal void SetPosition(Vector2 position)
+        {
+            if (Position == position) return;
+            Unstation();
+            Position = position;
+            SyncUnitPositions();
+        }
+
         void Unstation()
         {
             if (Stationed == null) return;
@@ -400,6 +408,7 @@ namespace Cty.World
             else
             {
                 Position += delta.normalized * step;
+                SyncUnitPositions();
             }
         }
 
