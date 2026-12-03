@@ -10,6 +10,7 @@ namespace Cty.World
         // Counties with y above this on the id map (origin bottom-left) are in the north, which is Jin (side = false).
         // Everything else is Song (side = true).
         public const float NorthBorderY = 5000f;
+        private const float NorthBorderReferenceMapHeight = 19570f;
 
         [JsonIgnore] private byte r;
         [JsonIgnore] private byte g;
@@ -58,7 +59,16 @@ namespace Cty.World
         [JsonIgnore]
         public bool side
         {
-            get { return sideSet ? sideValue : y <= NorthBorderY; }
+            get
+            {
+                if (sideSet) return sideValue;
+
+                float mapHeight = WorldHandler.idMapHeight;
+                float borderY = mapHeight > 0
+                    ? NorthBorderY * mapHeight / NorthBorderReferenceMapHeight
+                    : NorthBorderY;
+                return y <= borderY;
+            }
             set { sideValue = value; sideSet = true; }
         }
         private bool sideValue;
