@@ -12,6 +12,7 @@ public class WorldHandler : MonoBehaviour
     static public bool logged = false;
     static public int idMapWidth;   // id map size in pixels, set when the map is loaded.
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
+    static Transform countyCitiesContainer;
 
     static public float SpeedModifier {get; set;}
 
@@ -30,6 +31,10 @@ public class WorldHandler : MonoBehaviour
 
     private static int[] idMapChannelOrder;
     private Texture2D coloredTexturemap;
+
+    [Header("County cities")]
+    [Tooltip("Optional City object to clone for each county. A cylinder marker is used when this is empty.")]
+    [SerializeField] private GameObject cityPrefab;
 
     // Which raster channel holds the low / middle / high byte of the id: { low, mid, high }, 0 = R, 1 = G, 2 = B.
     // The right one is detected automatically by checking which decoding matches the ids in the JSON.
@@ -64,6 +69,7 @@ public class WorldHandler : MonoBehaviour
         if (logged)
         {
             ColorFill();
+            SpawnCountyCities();
             return;
         }
 
@@ -118,6 +124,7 @@ public class WorldHandler : MonoBehaviour
 
         // Population = area in id map pixels (1 pixel = 1 person); x, y = center of that area.
         ApplyMapAreas();
+        SpawnCountyCities();
 
         logged = true;
 
@@ -132,6 +139,60 @@ public class WorldHandler : MonoBehaviour
             Debug.Log($"  sample: id {item.Key} = {item.Value.name} | {item.Value.ParentPrefectureName} | {item.Value.ParentProvinceName} | pop {item.Value.Population} | grain {item.Value.Grain} | center ({item.Value.x:F1}, {item.Value.y:F1})");
             if (++shown >= 3) break;
         }
+    }
+
+    void SpawnCountyCities()
+    {
+        if (countyCitiesContainer != null || counties == null || counties.Count == 0) return;
+
+        Material allyMaterial = Resources.Load<Material>("Materials/Ally");
+        Material enemyMaterial = Resources.Load<Material>("Materials/Enemy");
+        if (allyMaterial == null || enemyMaterial == null)
+        {
+            Debug.LogError("County cities require Materials/Ally and Materials/Enemy in a Resources folder.", this);
+            return;
+        }
+
+        GameObject source = cityPrefab;
+        bool destroySource = false;
+        if (source == null)
+        {
+            source = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            source.name = "City";
+            source.transform.localScale = Vector3.one * 10f;
+            source.SetActive(false);
+            Collider cityCollider = source.GetComponent<Collider>();
+            if (cityCollider != null) cityCollider.enabled = false;
+            destroySource = true;
+        }
+
+        countyCitiesContainer = new GameObject("County Cities").transform;
+        countyCitiesContainer.SetParent(transform, false);
+
+        foreach (County county in counties.Values)
+        {
+            if (county == null || county.Area <= 0) continue;
+
+            Vector3 position = UnitBody.ToWorldPosition(county.x, county.y);
+            GameObject city = Instantiate(source, position, source.transform.rotation, countyCitiesContainer);
+            city.name = $"City ({county.name})";
+
+            Material material = county.side ? allyMaterial : enemyMaterial;
+            Renderer[] renderers = city.GetComponentsInChildren<Renderer>(true);
+            if (renderers.Length == 0)
+            {
+                Debug.LogError($"City prefab '{source.name}' has no Renderer.", source);
+            }
+            else
+            {
+                foreach (Renderer renderer in renderers)
+                    renderer.sharedMaterial = material;
+            }
+
+            city.SetActive(true);
+        }
+
+        if (destroySource) Destroy(source);
     }
 
     // Counts each county's pixels in the id map and stores:
