@@ -22,6 +22,15 @@ public class WorldHandler : MonoBehaviour
     public Texture2D idMap;
     public string idMapResourceName = "id_map";
 
+    [Header("County ownership colors")]
+    [Tooltip("Visual map texture to color by county ownership.")]
+    public Texture2D texturemap;
+    [Tooltip("Renderer displaying texturemap.")]
+    public Renderer mapRenderer;
+
+    private static int[] idMapChannelOrder;
+    private Texture2D coloredTexturemap;
+
     // Which raster channel holds the low / middle / high byte of the id: { low, mid, high }, 0 = R, 1 = G, 2 = B.
     // The right one is detected automatically by checking which decoding matches the ids in the JSON.
     static readonly int[][] ChannelOrders = {
@@ -52,7 +61,11 @@ public class WorldHandler : MonoBehaviour
     {
         CountyHandler ch = new CountyHandler(); //Awaken
         // Already loaded (a second WorldHandler in the scene, or domain reload is disabled).
-        if (logged) return;
+        if (logged)
+        {
+            ColorFill();
+            return;
+        }
 
         TextAsset file = Resources.Load<TextAsset>("province_data");
         if (file == null)
@@ -215,6 +228,7 @@ public class WorldHandler : MonoBehaviour
         }
 
         int[] order = ChannelOrders[bestOrder];
+        idMapChannelOrder = order;
         var seen = new HashSet<int>();
         int unmatchedColors = 0;
         foreach (var item in stats)
@@ -245,6 +259,133 @@ public class WorldHandler : MonoBehaviour
         }
 
         Debug.Log($"Id map '{map.name}' ({w}x{h}, {ChannelOrderNames[bestOrder]}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedColors} raster colors with no county.");
+
+        ColorFill(px, order);
+    }
+
+    /// <summary>
+    /// Recolors all county pixels on texturemap using each county's current side.
+    /// Green represents side=true; red represents side=false.
+    /// </summary>
+    public void ColorFill()
+    {
+        if (idMapChannelOrder == null)
+        {
+            Debug.LogError("WorldHandler: county id-map channel order is unavailable. Load the id map before coloring counties.", this);
+            return;
+        }
+
+        Texture2D map = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
+        if (map == null)
+        {
+            Debug.LogError($"WorldHandler: id map texture '{idMapResourceName}' is unavailable.", this);
+            return;
+        }
+        if (!map.isReadable)
+        {
+            Debug.LogError($"WorldHandler: id map '{map.name}' must have Read/Write enabled.", this);
+            return;
+        }
+
+        Color32[] idPixels;
+        try
+        {
+            idPixels = map.GetPixels32();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"WorldHandler: couldn't read id map '{map.name}' ({e.Message}).", this);
+            return;
+        }
+
+        ColorFill(idPixels, idMapChannelOrder);
+    }
+
+    private void ColorFill(Color32[] idPixels, int[] channelOrder)
+    {
+        if (counties == null || counties.Count == 0)
+        {
+            Debug.LogError("WorldHandler: counties are not loaded, so texturemap cannot be colored.", this);
+            return;
+        }
+        if (texturemap == null)
+        {
+            Debug.LogError("WorldHandler: assign the texturemap texture before coloring counties.", this);
+            return;
+        }
+        if (!texturemap.isReadable)
+        {
+            Debug.LogError($"WorldHandler: texturemap '{texturemap.name}' must have Read/Write enabled.", this);
+            return;
+        }
+        if (mapRenderer == null)
+        {
+            Debug.LogError("WorldHandler: assign the renderer that displays texturemap.", this);
+            return;
+        }
+
+        Color32[] pixels;
+        try
+        {
+            pixels = texturemap.GetPixels32();
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogError($"WorldHandler: couldn't read texturemap '{texturemap.name}' ({e.Message}).", this);
+            return;
+        }
+
+        int sourceWidth = idMap != null ? idMap.width : WorldHandler.idMapWidth;
+        int sourceHeight = idMap != null ? idMap.height : WorldHandler.idMapHeight;
+        if (sourceWidth <= 0 || sourceHeight <= 0 ||
+            idPixels.Length != sourceWidth * sourceHeight)
+        {
+            Debug.LogError("WorldHandler: id map dimensions are invalid; texturemap was not colored.", this);
+            return;
+        }
+
+        int width = texturemap.width;
+        int height = texturemap.height;
+        Color32 green = new Color32(0, 255, 0, 255);
+        Color32 red = new Color32(255, 0, 0, 255);
+
+        for (int y = 0; y < height; y++)
+        {
+            int sourceY = Mathf.Min(sourceHeight - 1, (int)((y + 0.5f) * sourceHeight / height));
+            int sourceRow = sourceY * sourceWidth;
+            int destinationRow = y * width;
+
+            for (int x = 0; x < width; x++)
+            {
+                int sourceX = Mathf.Min(sourceWidth - 1, (int)((x + 0.5f) * sourceWidth / width));
+                Color32 mapColor = idPixels[sourceRow + sourceX];
+                int key = mapColor.r | (mapColor.g << 8) | (mapColor.b << 16);
+                if (key == 0) continue;
+
+                int countyId = DecodeId(key, channelOrder);
+                if (counties.TryGetValue(countyId, out County county))
+                    pixels[destinationRow + x] = county.side ? green : red;
+            }
+        }
+
+        if (coloredTexturemap == null ||
+            coloredTexturemap.width != width ||
+            coloredTexturemap.height != height)
+        {
+            if (coloredTexturemap != null)
+                Destroy(coloredTexturemap);
+
+            coloredTexturemap = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                name = $"{texturemap.name} (County Colors)",
+                filterMode = texturemap.filterMode,
+                wrapMode = texturemap.wrapMode
+            };
+        }
+
+        coloredTexturemap.SetPixels32(pixels);
+        coloredTexturemap.Apply(false, false);
+        mapRenderer.material.mainTexture = coloredTexturemap;
     }
 
     static int DecodeId(int key, int[] order)

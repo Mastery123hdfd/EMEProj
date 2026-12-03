@@ -391,6 +391,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   idMap: {fileID: 2800000, guid: 45941fdd07ee029458cf9e706c94d3ff, type: 3}
   idMapResourceName: id_map
+  texturemap: {fileID: 2800000, guid: a9eb9e9a96b859245ab97849436103e0, type: 3}
+  mapRenderer: {fileID: 44818353}
 --- !u!4 &100122356
 Transform:
   m_ObjectHideFlags: 0
