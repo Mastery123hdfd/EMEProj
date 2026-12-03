@@ -581,16 +581,21 @@ namespace Cty.World
             Player.RouteSel.Clear();
             if (routeCreationName != null) routeCreationName.value = "";
             routeCreationMenu.style.backgroundColor = new Color(
-    ((color >> 16) & 0xFF) / 255f,
-    ((color >> 8) & 0xFF) / 255f,
-    (color & 0xFF) / 255f
-);
+                ((color >> 16) & 0xFF) / 255f,
+                ((color >> 8) & 0xFF) / 255f,
+                (color & 0xFF) / 255f
+            );
             HideRouteMenu();
         }
 
         private void OnRouteCreationConfirm()
         {
             Player.RouteSelection = false;
+            routeCreationMenu.style.backgroundColor = new Color(
+                ((color >> 16) & 0xFF) / 255f,
+                ((color >> 8) & 0xFF) / 255f,
+                (color & 0xFF) / 255f
+            );
 
             string routeName = routeCreationName != null ? routeCreationName.value : "";
             Route route = RouteHandler.Add(routeName, Player.RouteSel);
@@ -605,15 +610,38 @@ namespace Cty.World
         {
             if (routeCreationMenu == null) return;
 
+            /*
             if (routeCreationMenu.style.display == DisplayStyle.None)
             {
                 Player.RouteSel.Clear();
                 if (routeCreationName != null) routeCreationName.value = "";
             }
+            */
+
             //routeCreationMenu.style.display = DisplayStyle.Flex;
-            routeCreationMenu.style.backgroundColor = Color.orange;
+            //routeCreationMenu.style.backgroundColor = Color.orange;
+            
+            if(!Player.RouteSelection)
+            {
+                routeCreationMenu.style.backgroundColor = Color.orange;
+                Player.RouteSelection = true;
+            }
+
+            if (Player.RouteSelection)
+            {
+                if (routeCreationMenu.style.display == DisplayStyle.None)
+                {
+                    routeCreationMenu.style.display = DisplayStyle.Flex;
+                    routeCreationName.value = "";
+                }
+                else 
+                {
+                    routeCreationMenu.style.display = DisplayStyle.None;
+                    routeCreationName.value = "";
+                }
+            }
             routeCreationMenu.BringToFront();
-            Player.RouteSelection = true;
+
         }
     }
 }
