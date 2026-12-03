@@ -433,19 +433,17 @@ namespace Cty.World
             ReplaceLines(armyUnits, nextUnitLines);
 
             RefreshRouteChoices();
-            bool waitingForReinforcements = selectedArmy != null && HasIncomingReinforcements(selectedArmy);
+            bool waitingForMerge = selectedArmy != null && IsWaitingForMerge(selectedArmy);
             bool canChangeRoute = selectedArmy != null && routeChoices.Count > 0 &&
-                !selectedArmy.Held && !waitingForReinforcements;
+                !waitingForMerge;
             changeArmyRoute.SetEnabled(canChangeRoute);
             armyRouteDropdown.SetEnabled(canChangeRoute);
             if (selectedArmy == null)
                 armyRouteStatus.text = "";
             else if (routeChoices.Count == 0)
                 armyRouteStatus.text = "Create a route before assigning one.";
-            else if (selectedArmy.Held)
-                armyRouteStatus.text = "Route changes are disabled while another army is merging here.";
-            else if (waitingForReinforcements)
-                armyRouteStatus.text = "Route changes are disabled while reinforcements are on their way from another county.";
+            else if (waitingForMerge)
+                armyRouteStatus.text = "Route changes are disabled while this army is part of a pending merge.";
             else if (selectedArmy.Route != null && selectedArmy.State != Army.Phase.Idle)
                 armyRouteStatus.text = "A new route takes effect when the army reaches its next stop.";
             else
@@ -491,8 +489,11 @@ namespace Cty.World
             list.Rebuild();
         }
 
-        private static bool HasIncomingReinforcements(Army army)
+        private static bool IsWaitingForMerge(Army army)
         {
+            if (army.Held || SendToArmy.IsSender(army) || SendToArmy.IsTarget(army))
+                return true;
+
             foreach (Reinforcement group in ArmyHandler.InTransit)
             {
                 if (ReferenceEquals(group.Army, army) && !group.Finished) return true;
@@ -502,7 +503,7 @@ namespace Cty.World
 
         private void OnChangeArmyRoute()
         {
-            if (selectedArmy == null || selectedArmy.Held || HasIncomingReinforcements(selectedArmy)) return;
+            if (selectedArmy == null || IsWaitingForMerge(selectedArmy)) return;
             Route route = RouteHandler.Find(armyRouteDropdown.value);
             if (route == null) return;
 
