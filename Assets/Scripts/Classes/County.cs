@@ -9,7 +9,7 @@ namespace Cty.World
     {
         // Counties with y above this on the id map (origin bottom-left) are in the north, which is Jin (side = false).
         // Everything else is Song (side = true).
-        public const float NorthBorderY = 5000f;
+        public const float NorthBorderY = 6000f;
         private const float NorthBorderReferenceMapHeight = 19570f;
 
         [JsonIgnore] private byte r;

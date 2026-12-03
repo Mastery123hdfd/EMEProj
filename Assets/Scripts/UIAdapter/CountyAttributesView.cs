@@ -580,7 +580,7 @@ namespace Cty.World
             Player.RouteSelection = false;
             Player.RouteSel.Clear();
             if (routeCreationName != null) routeCreationName.value = "";
-            routeCreationMenu.style.backgroundColor = new Color(
+            routeMenuOpen.style.backgroundColor = new Color(
                 ((color >> 16) & 0xFF) / 255f,
                 ((color >> 8) & 0xFF) / 255f,
                 (color & 0xFF) / 255f
@@ -591,7 +591,7 @@ namespace Cty.World
         private void OnRouteCreationConfirm()
         {
             Player.RouteSelection = false;
-            routeCreationMenu.style.backgroundColor = new Color(
+            routeMenuOpen.style.backgroundColor = new Color(
                 ((color >> 16) & 0xFF) / 255f,
                 ((color >> 8) & 0xFF) / 255f,
                 (color & 0xFF) / 255f
@@ -623,7 +623,7 @@ namespace Cty.World
             
             if(!Player.RouteSelection)
             {
-                routeCreationMenu.style.backgroundColor = Color.orange;
+                routeMenuOpen.style.backgroundColor = Color.orange;
                 Player.RouteSelection = true;
             }
 
