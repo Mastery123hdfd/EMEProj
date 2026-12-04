@@ -14,6 +14,7 @@ public class WorldHandler : MonoBehaviour
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
     static Transform countyCitiesContainer;
 
+    [SerializeField] public int height = 5;
     static public float SpeedModifier {get; set;}
 
     const int StartingGrain = 100;
@@ -174,6 +175,7 @@ public class WorldHandler : MonoBehaviour
             if (county == null || county.Area <= 0) continue;
 
             Vector3 position = UnitBody.ToWorldPosition(county.x, county.y);
+            position.y = height;
             GameObject city = Instantiate(source, position, source.transform.rotation, countyCitiesContainer);
             city.name = $"City ({county.name})";
 
