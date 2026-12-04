@@ -356,6 +356,16 @@ namespace Cty.World
         {
             selectedArmy = armies.Contains(army) ? army : null;
             RefreshArmyDisplay();
+
+            if (armyRouteDropdown == null || routeChoices.Count == 0) return;
+
+            Route route = selectedArmy != null
+                ? selectedArmy.PendingRoute ?? selectedArmy.Route
+                : null;
+            string routeName = route != null && routeChoices.Contains(route.Name)
+                ? route.Name
+                : routeChoices[0];
+            armyRouteDropdown.SetValueWithoutNotify(routeName);
         }
 
         private void RefreshRouteDisplay()

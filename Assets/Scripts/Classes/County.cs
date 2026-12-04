@@ -12,6 +12,14 @@ namespace Cty.World
         public const float NorthBorderY = 6000f;
         private const float NorthBorderReferenceMapHeight = 19570f;
 
+        public static event System.Action<County> OwnershipChanged;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOwnershipChanged()
+        {
+            OwnershipChanged = null;
+        }
+
         [JsonIgnore] private byte r;
         [JsonIgnore] private byte g;
         [JsonIgnore] private byte b;
@@ -46,6 +54,7 @@ namespace Cty.World
         // Divide by the id map's width / height to get UV coordinates.
         [JsonIgnore] public float x { get; set; }
         [JsonIgnore] public float y { get; set; }
+        [JsonIgnore] public int Hostility { get; private set; } = 20;
 
         // Center of the county as a point, in id map pixels.
         [JsonIgnore] public Vector2 Position { get { return new Vector2(x, y); } }
@@ -69,7 +78,14 @@ namespace Cty.World
                     : NorthBorderY;
                 return y <= borderY;
             }
-            set { sideValue = value; sideSet = true; }
+            set
+            {
+                bool previousSide = side;
+                sideValue = value;
+                sideSet = true;
+                if (previousSide != value)
+                    OwnershipChanged?.Invoke(this);
+            }
         }
         private bool sideValue;
         private bool sideSet;
@@ -112,6 +128,16 @@ namespace Cty.World
             Population = (int)(System.Math.Min(pixels, int.MaxValue) *Random.Range(0.75f,2f));
             x = centerX;
             y = centerY;
+        }
+
+        public void IncreaseHostility()
+        {
+            Hostility = Mathf.Min(Hostility + 1, 75);
+        }
+
+        public void DecreaseHostility()
+        {
+            Hostility = Mathf.Max(Hostility - 1, 20);
         }
 
         // Takes grain out of the county's stock, for an army to eat. The stock is Grain / 100 * Population;

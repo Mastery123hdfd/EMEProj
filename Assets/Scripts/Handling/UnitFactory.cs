@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Cty.World
 {
@@ -13,17 +14,30 @@ namespace Cty.World
         static readonly List<string> names = new List<string>();
         static readonly Dictionary<string, Func<Units>> makers =
             new Dictionary<string, Func<Units>>(StringComparer.OrdinalIgnoreCase);
+        static GameObject modelHost;
 
         static UnitFactory()
         {
-            Register("Commander", () => new Commander());
-            Register("Infantry", () => new Infantry());
-            Register("Engineer", () => new Engineer());
-            Register("Patrol", () => new Patrol());
-            Register("Cavalry", () => new Cavalry());
-            Register("Fire", () => new Fire());
-            Register("Crossbow", () => new Crossbow());
-            Register("Trebuchet", () => new Trebuchet());
+            Register("Commander", () => CreateModel<Commander>());
+            Register("Infantry", () => CreateModel<Infantry>());
+            Register("Engineer", () => CreateModel<Engineer>());
+            Register("Patrol", () => CreateModel<Patrol>());
+            Register("Cavalry", () => CreateModel<Cavalry>());
+            Register("Fire", () => CreateModel<Fire>());
+            Register("Crossbow", () => CreateModel<Crossbow>());
+            Register("Trebuchet", () => CreateModel<Trebuchet>());
+        }
+
+        private static T CreateModel<T>() where T : MonoBehaviour, Units
+        {
+            if (modelHost == null)
+            {
+                modelHost = new GameObject("Unit Models");
+                modelHost.hideFlags = HideFlags.HideInHierarchy;
+                modelHost.SetActive(false);
+            }
+
+            return modelHost.AddComponent<T>();
         }
 
         /// <summary>Every registered unit name, in the order they were registered.</summary>

@@ -414,6 +414,35 @@ public class ArmyHandler : MonoBehaviour
         return group;
     }
 
+    /// <summary>Adds initial population units directly to a county army, without creating a travelling group.</summary>
+    public static int AddPopulationUnits(string unitType, Army army, County at, int count)
+    {
+        if (army == null || at == null || count <= 0) return 0;
+        if (!UnitFactory.Has(unitType))
+        {
+            Debug.LogWarning($"ArmyHandler: there is no unit type '{unitType}'. Register it in UnitFactory.");
+            return 0;
+        }
+
+        int added = 0;
+        for (int i = 0; i < count; i++)
+        {
+            Units unit = CreateUnit(unitType, army.Side, at.x, at.y, out string key);
+            bool originalBypassCapacity = unit.BypassCapacity;
+            unit.BypassCapacity = true;
+            bool joined = army.AddUnit(unit);
+            unit.BypassCapacity = originalBypassCapacity;
+            UnitPairs.Remove(key);
+
+            if (joined)
+                added++;
+            else
+                Debug.LogWarning($"ArmyHandler: couldn't add population {unitType} to '{army.Name}'.");
+        }
+
+        return added;
+    }
+
     static Units CreateUnit(string unitType, bool side, float x, float y, out string key)
     {
         Units unit = UnitFactory.Create(unitType);
