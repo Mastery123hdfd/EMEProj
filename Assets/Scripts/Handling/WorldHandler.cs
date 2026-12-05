@@ -52,13 +52,11 @@ public class WorldHandler : MonoBehaviour
     public string idMapResourceName = "id_map";
 
     [Header("County ownership colors")]
-    [Tooltip("Visual map texture to color by county ownership.")]
-    public Texture2D texturemap;
-    [Tooltip("Renderer displaying texturemap.")]
+    [Tooltip("Renderer displaying the colored realmap.")]
     public Renderer mapRenderer;
 
     private static int[] idMapChannelOrder;
-    private Texture2D coloredTexturemap;
+    private Texture2D coloredRealmap;
 
     [Header("County cities")]
     [Tooltip("Optional City object to clone for each county. A cylinder marker is used when this is empty.")]
@@ -318,7 +316,7 @@ public class WorldHandler : MonoBehaviour
 
     private void RecolorCounty(County county)
     {
-        if (county == null || coloredTexturemap == null ||
+        if (county == null || coloredRealmap == null ||
             idMapChannelOrder == null ||
             !countyBounds.TryGetValue(county, out RectInt sourceBounds))
         {
@@ -335,8 +333,8 @@ public class WorldHandler : MonoBehaviour
 
         int sourceWidth = sourceMap.width;
         int sourceHeight = sourceMap.height;
-        int targetWidth = coloredTexturemap.width;
-        int targetHeight = coloredTexturemap.height;
+        int targetWidth = coloredRealmap.width;
+        int targetHeight = coloredRealmap.height;
         int targetX = Mathf.FloorToInt((float)sourceBounds.xMin * targetWidth / sourceWidth);
         int targetY = Mathf.FloorToInt((float)sourceBounds.yMin * targetHeight / sourceHeight);
         int targetMaxX = Mathf.Min(targetWidth - 1,
@@ -353,7 +351,7 @@ public class WorldHandler : MonoBehaviour
         {
             sourcePixels = sourceMap.GetPixels(
                 sourceBounds.xMin, sourceBounds.yMin, sourceBounds.width, sourceBounds.height);
-            targetColors = coloredTexturemap.GetPixels(
+            targetColors = coloredRealmap.GetPixels(
                 targetX, targetY, targetBlockWidth, targetBlockHeight);
         }
         catch (System.Exception e)
@@ -391,9 +389,9 @@ public class WorldHandler : MonoBehaviour
             }
         }
 
-        coloredTexturemap.SetPixels32(
+        coloredRealmap.SetPixels32(
             targetX, targetY, targetBlockWidth, targetBlockHeight, targetPixels);
-        coloredTexturemap.Apply(false, false);
+        coloredRealmap.Apply(false, false);
     }
 
     void SpawnCountyCities()
@@ -593,7 +591,7 @@ public class WorldHandler : MonoBehaviour
     }
 
     /// <summary>
-    /// Recolors all county pixels on texturemap using each county's current side.
+    /// Recolors all county pixels on realmap using each county's current side.
     /// Green represents side=true; red represents side=false.
     /// </summary>
     public void ColorFill()
@@ -634,47 +632,39 @@ public class WorldHandler : MonoBehaviour
     {
         if (counties == null || counties.Count == 0)
         {
-            Debug.LogError("WorldHandler: counties are not loaded, so texturemap cannot be colored.", this);
+            Debug.LogError("WorldHandler: counties are not loaded, so realmap cannot be colored.", this);
             return;
         }
-        if (texturemap == null)
+        Texture2D realmap = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
+        if (realmap == null)
         {
-            Debug.LogError("WorldHandler: assign the texturemap texture before coloring counties.", this);
+            Debug.LogError("WorldHandler: assign the realmap texture before coloring counties.", this);
             return;
         }
-        if (!texturemap.isReadable)
+        if (!realmap.isReadable)
         {
-            Debug.LogError($"WorldHandler: texturemap '{texturemap.name}' must have Read/Write enabled.", this);
+            Debug.LogError($"WorldHandler: realmap '{realmap.name}' must have Read/Write enabled.", this);
             return;
         }
         if (mapRenderer == null)
         {
-            Debug.LogError("WorldHandler: assign the renderer that displays texturemap.", this);
+            Debug.LogError("WorldHandler: assign the renderer that displays realmap.", this);
             return;
         }
 
-        Color32[] pixels;
-        try
-        {
-            pixels = texturemap.GetPixels32();
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"WorldHandler: couldn't read texturemap '{texturemap.name}' ({e.Message}).", this);
-            return;
-        }
+        Color32[] pixels = idPixels;
 
-        int sourceWidth = idMap != null ? idMap.width : WorldHandler.idMapWidth;
-        int sourceHeight = idMap != null ? idMap.height : WorldHandler.idMapHeight;
+        int sourceWidth = realmap.width;
+        int sourceHeight = realmap.height;
         if (sourceWidth <= 0 || sourceHeight <= 0 ||
             idPixels.Length != sourceWidth * sourceHeight)
         {
-            Debug.LogError("WorldHandler: id map dimensions are invalid; texturemap was not colored.", this);
+            Debug.LogError("WorldHandler: id map dimensions are invalid; realmap was not colored.", this);
             return;
         }
 
-        int width = texturemap.width;
-        int height = texturemap.height;
+        int width = realmap.width;
+        int height = realmap.height;
         Color32 green = new Color32(0, 255, 0, 255);
         Color32 red = new Color32(255, 0, 0, 255);
 
@@ -697,24 +687,24 @@ public class WorldHandler : MonoBehaviour
             }
         }
 
-        if (coloredTexturemap == null ||
-            coloredTexturemap.width != width ||
-            coloredTexturemap.height != height)
+        if (coloredRealmap == null ||
+            coloredRealmap.width != width ||
+            coloredRealmap.height != height)
         {
-            if (coloredTexturemap != null)
-                Destroy(coloredTexturemap);
+            if (coloredRealmap != null)
+                Destroy(coloredRealmap);
 
-            coloredTexturemap = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            coloredRealmap = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
-                name = $"{texturemap.name} (County Colors)",
-                filterMode = texturemap.filterMode,
-                wrapMode = texturemap.wrapMode
+                name = $"{realmap.name} (County Colors)",
+                filterMode = realmap.filterMode,
+                wrapMode = realmap.wrapMode
             };
         }
 
-        coloredTexturemap.SetPixels32(pixels);
-        coloredTexturemap.Apply(false, false);
-        mapRenderer.material.mainTexture = coloredTexturemap;
+        coloredRealmap.SetPixels32(pixels);
+        coloredRealmap.Apply(false, false);
+        mapRenderer.material.mainTexture = coloredRealmap;
     }
 
     static int DecodeId(int key, int[] order)
