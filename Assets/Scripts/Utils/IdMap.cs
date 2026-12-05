@@ -15,6 +15,42 @@ namespace Cty.World{
         private int[] data;
         private int runsBase;
 
+        public int GetRunCount(int y)
+        {
+            if (y < 0 || y >= Height) return 0;
+            return data[4 + y] - data[3 + y];
+        }
+
+        public int GetRunStartX(int y, int runIndex)
+        {
+            int runCount = GetRunCount(y);
+            if (runIndex < 0 || runIndex >= runCount) return Width;
+            return data[runsBase + (data[3 + y] + runIndex) * 2];
+        }
+
+        public int GetRunId(int y, int runIndex)
+        {
+            int runCount = GetRunCount(y);
+            if (runIndex < 0 || runIndex >= runCount) return 0;
+            return data[runsBase + (data[3 + y] + runIndex) * 2 + 1];
+        }
+
+        public int GetIdAtX(int x, int y, ref int runIndex)
+        {
+            int runCount = GetRunCount(y);
+            if (x < 0 || x >= Width || runCount == 0) return 0;
+
+            runIndex = Mathf.Clamp(runIndex, 0, runCount - 1);
+            int rowRuns = data[3 + y];
+            while (runIndex + 1 < runCount &&
+                   data[runsBase + (rowRuns + runIndex + 1) * 2] <= x)
+            {
+                runIndex++;
+            }
+
+            return data[runsBase + (rowRuns + runIndex) * 2 + 1];
+        }
+
         public static IdMap Load(string resourceName){
             TextAsset file = Resources.Load<TextAsset>(resourceName);
             if(file == null){

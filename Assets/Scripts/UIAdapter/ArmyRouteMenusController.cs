@@ -171,7 +171,7 @@ namespace Cty.World
             }
             else
             {
-                AddLabel(mapPanel, "realmap texture unavailable.", 20);
+                AddLabel(mapPanel, "Map texture unavailable.", 20);
             }
 
             VisualElement countyPanel = new VisualElement();

@@ -14,15 +14,19 @@ public class WorldHandler : MonoBehaviour
     static public int idMapWidth;   // id map size in pixels, set when the map is loaded.
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
     static Transform countyCitiesContainer;
+    private IdMap countyIdMap;
     private readonly Dictionary<County, Renderer[]> countyCityRenderers = new Dictionary<County, Renderer[]>();
     private readonly Dictionary<County, float> cityHostilityTimers = new Dictionary<County, float>();
     private readonly Dictionary<County, int> cityUnitStates = new Dictionary<County, int>();
     private readonly Dictionary<County, RectInt> countyBounds = new Dictionary<County, RectInt>();
+    private bool fullColorFillRunning;
+    private bool fullColorFillRequested;
 
     [SerializeField] public int height = 5;
     static public float SpeedModifier {get; set;}
 
     const int StartingGrain = 100;
+    const int MaxMapPixelsPerBatch = 262144;
     const float UnstaffedHostilityInterval = 5f;
     const float GarrisonedHostilityInterval = 4f;
     const int HostilityChancePercent = 100;
@@ -52,36 +56,16 @@ public class WorldHandler : MonoBehaviour
     public string idMapResourceName = "id_map";
 
     [Header("County ownership colors")]
-    [Tooltip("Renderer displaying the colored realmap.")]
+    [Tooltip("Renderer displaying the ownership-colored map.")]
     public Renderer mapRenderer;
 
-    private static int[] idMapChannelOrder;
-    private Texture2D coloredRealmap;
+    private Texture2D coloredMap;
 
     [Header("County cities")]
     [Tooltip("Optional City object to clone for each county. A cylinder marker is used when this is empty.")]
     [SerializeField] private GameObject cityPrefab;
     private Material allyCityMaterial;
     private Material enemyCityMaterial;
-
-    // Which raster channel holds the low / middle / high byte of the id: { low, mid, high }, 0 = R, 1 = G, 2 = B.
-    // The right one is detected automatically by checking which decoding matches the ids in the JSON.
-    static readonly int[][] ChannelOrders = {
-        new[] { 0, 1, 2 },  // R = low,  G = mid,  B = high  (what County.calcColors writes)
-        new[] { 1, 0, 2 },  // R = mid,  G = low,  B = high  (what the comment in County.cs describes)
-        new[] { 0, 2, 1 },
-        new[] { 1, 2, 0 },
-        new[] { 2, 0, 1 },
-        new[] { 2, 1, 0 },
-    };
-    static readonly string[] ChannelOrderNames = {
-        "R=low G=mid B=high",
-        "R=mid G=low B=high",
-        "R=low G=high B=mid",
-        "R=high G=low B=mid",
-        "R=mid G=high B=low",
-        "R=high G=mid B=low",
-    };
 
     class RegionStats
     {
@@ -153,11 +137,14 @@ public class WorldHandler : MonoBehaviour
     IEnumerator Start()
     {
         CountyHandler ch = new CountyHandler(); //Awaken
+        countyIdMap = IdMap.Load("idmap");
+        if (countyIdMap == null) yield break;
+
         // Already loaded (a second WorldHandler in the scene, or domain reload is disabled).
         if (logged)
         {
             yield return StartCoroutine(SpawnCountyUnits());
-            ColorFill();
+            yield return StartCoroutine(ColorFillRoutine());
             SpawnCountyCities();
             yield break;
         }
@@ -212,8 +199,9 @@ public class WorldHandler : MonoBehaviour
         }
 
         // Population = area in id map pixels (1 pixel = 1 person); x, y = center of that area.
-        ApplyMapAreas();
+        yield return StartCoroutine(ApplyMapAreas());
         yield return StartCoroutine(SpawnCountyUnits());
+        yield return StartCoroutine(ColorFillRoutine());
         SpawnCountyCities();
 
         logged = true;
@@ -311,87 +299,64 @@ public class WorldHandler : MonoBehaviour
             }
         }
 
-        RecolorCounty(county);
+        StartCoroutine(RecolorCounty(county));
     }
 
-    private void RecolorCounty(County county)
+    private IEnumerator RecolorCounty(County county)
     {
-        if (county == null || coloredRealmap == null ||
-            idMapChannelOrder == null ||
+        if (county == null) yield break;
+
+        if (fullColorFillRunning || coloredMap == null ||
+            countyIdMap == null ||
             !countyBounds.TryGetValue(county, out RectInt sourceBounds))
         {
             ColorFill();
-            return;
+            yield break;
         }
 
-        Texture2D sourceMap = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
-        if (sourceMap == null || !sourceMap.isReadable)
-        {
-            Debug.LogError("WorldHandler: readable id map is required to update a county's ownership color.", this);
-            return;
-        }
-
-        int sourceWidth = sourceMap.width;
-        int sourceHeight = sourceMap.height;
-        int targetWidth = coloredRealmap.width;
-        int targetHeight = coloredRealmap.height;
-        int targetX = Mathf.FloorToInt((float)sourceBounds.xMin * targetWidth / sourceWidth);
-        int targetY = Mathf.FloorToInt((float)sourceBounds.yMin * targetHeight / sourceHeight);
+        int targetWidth = coloredMap.width;
+        int targetHeight = coloredMap.height;
+        int targetX = Mathf.FloorToInt((float)sourceBounds.xMin * targetWidth / countyIdMap.Width);
+        int targetY = Mathf.FloorToInt((float)sourceBounds.yMin * targetHeight / countyIdMap.Height);
         int targetMaxX = Mathf.Min(targetWidth - 1,
-            Mathf.CeilToInt((float)sourceBounds.xMax * targetWidth / sourceWidth) - 1);
+            Mathf.CeilToInt((float)sourceBounds.xMax * targetWidth / countyIdMap.Width) - 1);
         int targetMaxY = Mathf.Min(targetHeight - 1,
-            Mathf.CeilToInt((float)sourceBounds.yMax * targetHeight / sourceHeight) - 1);
+            Mathf.CeilToInt((float)sourceBounds.yMax * targetHeight / countyIdMap.Height) - 1);
         int targetBlockWidth = targetMaxX - targetX + 1;
-        int targetBlockHeight = targetMaxY - targetY + 1;
-        if (targetBlockWidth <= 0 || targetBlockHeight <= 0) return;
-
-        Color[] sourcePixels;
-        Color[] targetColors;
-        try
-        {
-            sourcePixels = sourceMap.GetPixels(
-                sourceBounds.xMin, sourceBounds.yMin, sourceBounds.width, sourceBounds.height);
-            targetColors = coloredRealmap.GetPixels(
-                targetX, targetY, targetBlockWidth, targetBlockHeight);
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"WorldHandler: couldn't read the county map region for '{county.name}' ({e.Message}).", this);
-            return;
-        }
-
-        Color32[] targetPixels = new Color32[targetColors.Length];
-        for (int i = 0; i < targetColors.Length; i++)
-            targetPixels[i] = targetColors[i];
+        if (targetBlockWidth <= 0 || targetMaxY < targetY) yield break;
 
         Color32 fill = county.side ? new Color32(0, 255, 0, 255) : new Color32(255, 0, 0, 255);
-        for (int y = 0; y < targetBlockHeight; y++)
+        int rowsPerBatch = Mathf.Max(1, MaxMapPixelsPerBatch / targetBlockWidth);
+        for (int batchY = targetY; batchY <= targetMaxY; batchY += rowsPerBatch)
         {
-            int globalY = targetY + y;
-            int sourceY = Mathf.Min(sourceHeight - 1,
-                (int)((globalY + 0.5f) * sourceHeight / targetHeight));
-            int localSourceY = sourceY - sourceBounds.yMin;
-            if (localSourceY < 0 || localSourceY >= sourceBounds.height) continue;
+            int batchHeight = Mathf.Min(rowsPerBatch, targetMaxY - batchY + 1);
+            Color[] targetColors = coloredMap.GetPixels(
+                targetX, batchY, targetBlockWidth, batchHeight);
+            Color32[] targetPixels = new Color32[targetColors.Length];
+            for (int i = 0; i < targetColors.Length; i++)
+                targetPixels[i] = targetColors[i];
 
-            for (int x = 0; x < targetBlockWidth; x++)
+            for (int row = 0; row < batchHeight; row++)
             {
-                int globalX = targetX + x;
-                int sourceX = Mathf.Min(sourceWidth - 1,
-                    (int)((globalX + 0.5f) * sourceWidth / targetWidth));
-                int localSourceX = sourceX - sourceBounds.xMin;
-                if (localSourceX < 0 || localSourceX >= sourceBounds.width) continue;
-
-                Color32 idColor = sourcePixels[localSourceY * sourceBounds.width + localSourceX];
-                int key = idColor.r | (idColor.g << 8) | (idColor.b << 16);
-                if (key == 0 || DecodeId(key, idMapChannelOrder) != county.id) continue;
-
-                targetPixels[y * targetBlockWidth + x] = fill;
+                int y = batchY + row;
+                int sourceY = Mathf.Min(countyIdMap.Height - 1,
+                    (int)((y + 0.5f) * countyIdMap.Height / targetHeight));
+                int runIndex = 0;
+                for (int x = 0; x < targetBlockWidth; x++)
+                {
+                    int targetPixelX = targetX + x;
+                    int sourceX = Mathf.Min(countyIdMap.Width - 1,
+                        (int)((targetPixelX + 0.5f) * countyIdMap.Width / targetWidth));
+                    if (countyIdMap.GetIdAtX(sourceX, sourceY, ref runIndex) == county.id)
+                        targetPixels[row * targetBlockWidth + x] = fill;
+                }
             }
+
+            coloredMap.SetPixels32(targetX, batchY, targetBlockWidth, batchHeight, targetPixels);
+            yield return null;
         }
 
-        coloredRealmap.SetPixels32(
-            targetX, targetY, targetBlockWidth, targetBlockHeight, targetPixels);
-        coloredRealmap.Apply(false, false);
+        coloredMap.Apply(false, false);
     }
 
     void SpawnCountyCities()
@@ -450,13 +415,8 @@ public class WorldHandler : MonoBehaviour
         if (destroySource) Destroy(source);
     }
 
-    // Counts each county's pixels in the id map and stores:
-    //   Population = number of pixels (area, 1-to-1)
-    //   x, y       = center (average position) of those pixels, in id map pixel coordinates,
-    //                origin at the bottom-left like Unity textures. Divide by the texture
-    //                width / height to get UV coordinates.
-    // For a very curved county the center can land outside its borders.
-    void ApplyMapAreas()
+    // Summarizes the compressed county raster in bounded row batches so Play mode can keep rendering.
+    private IEnumerator ApplyMapAreas()
     {
         countyBounds.Clear();
 
@@ -464,254 +424,194 @@ public class WorldHandler : MonoBehaviour
         if (map == null)
         {
             Debug.LogError($"Id map texture not found. Assign WorldHandler.idMap, or put a texture named '{idMapResourceName}' in a Resources folder. Population and centers were not calculated.");
-            return;
+            yield break;
         }
-        if (!map.isReadable)
+        if (countyIdMap == null)
         {
-            Debug.LogError($"Id map '{map.name}' isn't readable. In its import settings enable Read/Write and set Compression to None. Population and centers were not calculated.");
-            return;
+            Debug.LogError("WorldHandler: compressed county map did not load. Population and centers were not calculated.", this);
+            yield break;
         }
 
-        Color32[] px;
-        try
-        {
-            px = map.GetPixels32();
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"Couldn't read id map '{map.name}' ({e.Message}). Set Compression to None in its import settings. Population and centers were not calculated.");
-            return;
-        }
-
-        int w = map.width;
-        int h = map.height;
-        idMapWidth = w;
-        idMapHeight = h;
-
-        // One pass over the raster, grouping pixels by their raw RGB value.
+        idMapWidth = countyIdMap.Width;
+        idMapHeight = countyIdMap.Height;
         var stats = new Dictionary<int, RegionStats>();
-        int lastKey = 0;
-        RegionStats last = null;
-        for (int y = 0; y < h; y++)
+        var unmatchedIds = new HashSet<int>();
+        const int rowsPerBatch = 128;
+
+        for (int y = 0; y < countyIdMap.Height; y++)
         {
-            int row = y * w;
-            for (int x = 0; x < w; x++)
+            int runCount = countyIdMap.GetRunCount(y);
+            for (int run = 0; run < runCount; run++)
             {
-                Color32 c = px[row + x];
-                int key = c.r | (c.g << 8) | (c.b << 16);
-                if (key == 0)
-                {          // black = background
-                    last = null;
+                int id = countyIdMap.GetRunId(y, run);
+                if (id == 0) continue;
+
+                int startX = countyIdMap.GetRunStartX(y, run);
+                int endX = run + 1 < runCount
+                    ? countyIdMap.GetRunStartX(y, run + 1)
+                    : countyIdMap.Width;
+                if (endX <= startX) continue;
+                if (!counties.ContainsKey(id))
+                {
+                    unmatchedIds.Add(id);
                     continue;
                 }
-                if (last == null || key != lastKey)
+
+                if (!stats.TryGetValue(id, out RegionStats region))
                 {
-                    if (!stats.TryGetValue(key, out last))
-                    {
-                        last = new RegionStats();
-                        stats.Add(key, last);
-                    }
-                    lastKey = key;
+                    region = new RegionStats();
+                    stats.Add(id, region);
                 }
-                last.count++;
-                last.sumX += x + 0.5;
-                last.sumY += y + 0.5;
-                if (x < last.minX) last.minX = x;
-                if (y < last.minY) last.minY = y;
-                if (x > last.maxX) last.maxX = x;
-                if (y > last.maxY) last.maxY = y;
+
+                int runWidth = endX - startX;
+                region.count += runWidth;
+                region.sumX += ((double)startX + endX) * runWidth * 0.5;
+                region.sumY += (y + 0.5) * runWidth;
+                region.minX = Mathf.Min(region.minX, startX);
+                region.maxX = Mathf.Max(region.maxX, endX - 1);
+                region.minY = Mathf.Min(region.minY, y);
+                region.maxY = Mathf.Max(region.maxY, y);
             }
+
+            if ((y + 1) % rowsPerBatch == 0)
+                yield return null;
         }
 
-        // Find which channel order turns the raster colors into the ids from the JSON.
-        int bestOrder = 0;
-        int bestMatches = -1;
-        for (int o = 0; o < ChannelOrders.Length; o++)
-        {
-            int matches = 0;
-            foreach (int key in stats.Keys)
-            {
-                if (counties.ContainsKey(DecodeId(key, ChannelOrders[o]))) matches++;
-            }
-            if (matches > bestMatches)
-            {
-                bestMatches = matches;
-                bestOrder = o;
-            }
-        }
-        if (bestMatches <= 0)
-        {
-            Debug.LogError($"None of the {stats.Count} colors in id map '{map.name}' match a county id under any channel order. Check that this is the id map and that it isn't compressed or filtered. Population and centers were not calculated.");
-            return;
-        }
-        if (bestOrder != 0)
-        {
-            Debug.LogWarning($"The id map decodes to county ids as {ChannelOrderNames[bestOrder]}, which doesn't match County.calcColors (R=low G=mid B=high). Update calcColors if you use it.");
-        }
-
-        int[] order = ChannelOrders[bestOrder];
-        idMapChannelOrder = order;
+        double textureScale = (double)map.width * map.height /
+            ((double)countyIdMap.Width * countyIdMap.Height);
         var seen = new HashSet<int>();
-        int unmatchedColors = 0;
         foreach (var item in stats)
         {
-            int id = DecodeId(item.Key, order);
-            if (!counties.TryGetValue(id, out County county))
-            {
-                unmatchedColors++;
-                continue;
-            }
-            RegionStats s = item.Value;
-            county.Area = (int)System.Math.Min(s.count,int.MaxValue);
-            county.Population = (int)(county.Area * Random.Range(0.7f, 1.6f));
+            if (!counties.TryGetValue(item.Key, out County county)) continue;
 
-            
-            county.Grain = (int)(county.Population * county.Area / 100);
-            county.SetMapArea(s.count, (float)(s.sumX / s.count), (float)(s.sumY / s.count));
+            RegionStats region = item.Value;
+            long scaledArea = (long)System.Math.Min(region.count * textureScale, int.MaxValue);
+            county.SetMapArea(scaledArea,
+                (float)(region.sumX / region.count),
+                (float)(region.sumY / region.count));
+            county.Grain = (int)((long)county.Population * county.Area / 100);
             countyBounds[county] = new RectInt(
-                s.minX,
-                s.minY,
-                s.maxX - s.minX + 1,
-                s.maxY - s.minY + 1);
-            seen.Add(id);
+                region.minX,
+                region.minY,
+                region.maxX - region.minX + 1,
+                region.maxY - region.minY + 1);
+            seen.Add(item.Key);
         }
 
-        // Counties that don't appear on the map have no area.
         int missing = 0;
         foreach (var item in counties)
         {
             if (seen.Contains(item.Key)) continue;
+            item.Value.Area = 0;
             item.Value.Population = 0;
-            if (missing++ < 3) Debug.LogWarning($"County {item.Key} ({item.Value.name}) has no pixels in the id map, so its population is 0.");
+            if (missing++ < 3)
+                Debug.LogWarning($"County {item.Key} ({item.Value.name}) has no pixels in the id map, so its population is 0.");
         }
 
-        Debug.Log($"Id map '{map.name}' ({w}x{h}, {ChannelOrderNames[bestOrder]}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedColors} raster colors with no county.");
-
-        ColorFill(px, order);
+        Debug.Log($"Id map '{map.name}' ({countyIdMap.Width}x{countyIdMap.Height}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedIds.Count} raster ids with no county.");
     }
 
-    /// <summary>
-    /// Recolors all county pixels on realmap using each county's current side.
-    /// Green represents side=true; red represents side=false.
-    /// </summary>
+    /// <summary>Starts a batched repaint, coalescing requests made while one is already running.</summary>
     public void ColorFill()
     {
-        if (idMapChannelOrder == null)
+        if (fullColorFillRunning)
         {
-            Debug.LogError("WorldHandler: county id-map channel order is unavailable. Load the id map before coloring counties.", this);
+            fullColorFillRequested = true;
             return;
         }
-
-        Texture2D map = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
-        if (map == null)
-        {
-            Debug.LogError($"WorldHandler: id map texture '{idMapResourceName}' is unavailable.", this);
-            return;
-        }
-        if (!map.isReadable)
-        {
-            Debug.LogError($"WorldHandler: id map '{map.name}' must have Read/Write enabled.", this);
-            return;
-        }
-
-        Color32[] idPixels;
-        try
-        {
-            idPixels = map.GetPixels32();
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogError($"WorldHandler: couldn't read id map '{map.name}' ({e.Message}).", this);
-            return;
-        }
-
-        ColorFill(idPixels, idMapChannelOrder);
+        StartCoroutine(ColorFillRoutine());
     }
 
-    private void ColorFill(Color32[] idPixels, int[] channelOrder)
+    private IEnumerator ColorFillRoutine()
     {
-        if (counties == null || counties.Count == 0)
+        if (fullColorFillRunning)
         {
-            Debug.LogError("WorldHandler: counties are not loaded, so realmap cannot be colored.", this);
-            return;
+            fullColorFillRequested = true;
+            yield break;
         }
-        Texture2D realmap = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
-        if (realmap == null)
+        fullColorFillRunning = true;
+
+        Texture2D map = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
+        if (counties == null || counties.Count == 0 || countyIdMap == null ||
+            map == null || !map.isReadable || mapRenderer == null)
         {
-            Debug.LogError("WorldHandler: assign the realmap texture before coloring counties.", this);
-            return;
-        }
-        if (!realmap.isReadable)
-        {
-            Debug.LogError($"WorldHandler: realmap '{realmap.name}' must have Read/Write enabled.", this);
-            return;
-        }
-        if (mapRenderer == null)
-        {
-            Debug.LogError("WorldHandler: assign the renderer that displays realmap.", this);
-            return;
+            Debug.LogError("WorldHandler: counties, a readable map, its county data, and the map renderer are required to color the map.", this);
+            fullColorFillRunning = false;
+            yield break;
         }
 
-        Color32[] pixels = idPixels;
-
-        int sourceWidth = realmap.width;
-        int sourceHeight = realmap.height;
-        if (sourceWidth <= 0 || sourceHeight <= 0 ||
-            idPixels.Length != sourceWidth * sourceHeight)
+        int width = map.width;
+        int height = map.height;
+        if (width <= 0 || height <= 0)
         {
-            Debug.LogError("WorldHandler: id map dimensions are invalid; realmap was not colored.", this);
-            return;
+            Debug.LogError("WorldHandler: map dimensions are invalid; the map was not colored.", this);
+            fullColorFillRunning = false;
+            yield break;
         }
 
-        int width = realmap.width;
-        int height = realmap.height;
-        Color32 green = new Color32(0, 255, 0, 255);
-        Color32 red = new Color32(255, 0, 0, 255);
-
-        for (int y = 0; y < height; y++)
+        if (coloredMap == null || coloredMap.width != width || coloredMap.height != height)
         {
-            int sourceY = Mathf.Min(sourceHeight - 1, (int)((y + 0.5f) * sourceHeight / height));
-            int sourceRow = sourceY * sourceWidth;
-            int destinationRow = y * width;
-
-            for (int x = 0; x < width; x++)
+            if (coloredMap != null) Destroy(coloredMap);
+            coloredMap = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
-                int sourceX = Mathf.Min(sourceWidth - 1, (int)((x + 0.5f) * sourceWidth / width));
-                Color32 mapColor = idPixels[sourceRow + sourceX];
-                int key = mapColor.r | (mapColor.g << 8) | (mapColor.b << 16);
-                if (key == 0) continue;
-
-                int countyId = DecodeId(key, channelOrder);
-                if (counties.TryGetValue(countyId, out County county))
-                    pixels[destinationRow + x] = county.side ? green : red;
-            }
-        }
-
-        if (coloredRealmap == null ||
-            coloredRealmap.width != width ||
-            coloredRealmap.height != height)
-        {
-            if (coloredRealmap != null)
-                Destroy(coloredRealmap);
-
-            coloredRealmap = new Texture2D(width, height, TextureFormat.RGBA32, false)
-            {
-                name = $"{realmap.name} (County Colors)",
-                filterMode = realmap.filterMode,
-                wrapMode = realmap.wrapMode
+                name = $"{map.name} (County Colors)",
+                filterMode = map.filterMode,
+                wrapMode = map.wrapMode
             };
         }
 
-        coloredRealmap.SetPixels32(pixels);
-        coloredRealmap.Apply(false, false);
-        mapRenderer.material.mainTexture = coloredRealmap;
-    }
+        int rowsPerBatch = Mathf.Max(1, MaxMapPixelsPerBatch / width);
+        do
+        {
+            fullColorFillRequested = false;
+            for (int startY = 0; startY < height; startY += rowsPerBatch)
+            {
+                int batchHeight = Mathf.Min(rowsPerBatch, height - startY);
+                Color[] sourcePixels;
+                try
+                {
+                    sourcePixels = map.GetPixels(0, startY, width, batchHeight);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError($"WorldHandler: couldn't read map '{map.name}' ({e.Message}).", this);
+                    fullColorFillRunning = false;
+                    yield break;
+                }
 
-    static int DecodeId(int key, int[] order)
-    {
-        return ((key >> (8 * order[0])) & 0xFF)
-             | (((key >> (8 * order[1])) & 0xFF) << 8)
-             | (((key >> (8 * order[2])) & 0xFF) << 16);
+                Color32[] pixels = new Color32[sourcePixels.Length];
+                for (int i = 0; i < sourcePixels.Length; i++)
+                    pixels[i] = sourcePixels[i];
+
+                for (int row = 0; row < batchHeight; row++)
+                {
+                    int targetY = startY + row;
+                    int sourceY = Mathf.Min(countyIdMap.Height - 1,
+                        (int)((targetY + 0.5f) * countyIdMap.Height / height));
+                    int runIndex = 0;
+                    int rowOffset = row * width;
+                    for (int x = 0; x < width; x++)
+                    {
+                        int sourceX = Mathf.Min(countyIdMap.Width - 1,
+                            (int)((x + 0.5f) * countyIdMap.Width / width));
+                        int id = countyIdMap.GetIdAtX(sourceX, sourceY, ref runIndex);
+                        if (counties.TryGetValue(id, out County county))
+                            pixels[rowOffset + x] = county.side
+                                ? new Color32(0, 255, 0, 255)
+                                : new Color32(255, 0, 0, 255);
+                    }
+                }
+
+                coloredMap.SetPixels32(0, startY, width, batchHeight, pixels);
+                yield return null;
+            }
+
+            coloredMap.Apply(false, false);
+            mapRenderer.material.mainTexture = coloredMap;
+        }
+        while (fullColorFillRequested);
+
+        fullColorFillRunning = false;
     }
 }
  
