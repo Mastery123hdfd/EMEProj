@@ -19,8 +19,10 @@ public class WorldHandler : MonoBehaviour
     private readonly Dictionary<County, float> cityHostilityTimers = new Dictionary<County, float>();
     private readonly Dictionary<County, int> cityUnitStates = new Dictionary<County, int>();
     private readonly Dictionary<County, RectInt> countyBounds = new Dictionary<County, RectInt>();
+    private readonly HashSet<County> pendingCountyRecolors = new HashSet<County>();
     private bool fullColorFillRunning;
     private bool fullColorFillRequested;
+    private bool pendingCountyRecolorRoutineRunning;
 
     [SerializeField] public int height = 5;
     static public float SpeedModifier {get; set;}
@@ -69,15 +71,20 @@ public class WorldHandler : MonoBehaviour
 
     private Texture2D GetColorSourceTexture()
     {
-        Material sourceMaterial = mapRenderer != null ? mapRenderer.sharedMaterial : null;
-        Texture2D sourceTexture = sourceMaterial != null
-            ? sourceMaterial.mainTexture as Texture2D
-            : null;
+        Texture2D sourceTexture = GetDisplayedMapTexture();
         if (sourceTexture != null && sourceTexture.isReadable) return sourceTexture;
 
         if (idMap != null && idMap.isReadable) return idMap;
         Texture2D resourceTexture = Resources.Load<Texture2D>(idMapResourceName);
         return resourceTexture != null && resourceTexture.isReadable ? resourceTexture : null;
+    }
+
+    private Texture2D GetDisplayedMapTexture()
+    {
+        Material sourceMaterial = mapRenderer != null ? mapRenderer.sharedMaterial : null;
+        return sourceMaterial != null
+            ? sourceMaterial.mainTexture as Texture2D
+            : null;
     }
 
     private static int MapSourceEdgeToTarget(int sourceEdge, int sourceSize, int targetSize)
@@ -259,6 +266,11 @@ public class WorldHandler : MonoBehaviour
                 targetCounts[unitType] = targetCount;
                 totalTargetCount += targetCount;
             }
+            if (totalTargetCount == 0)
+            {
+                targetCounts["Infantry"] = 1;
+                totalTargetCount = 1;
+            }
 
             Army army = ArmyHandler.EnsureCentral(county);
             if (army == null) continue;
@@ -319,20 +331,47 @@ public class WorldHandler : MonoBehaviour
             }
         }
 
-        StartCoroutine(RecolorCounty(county));
+        if (county == null) return;
+
+        pendingCountyRecolors.Add(county);
+        if (!fullColorFillRunning && coloredMap != null &&
+            !pendingCountyRecolorRoutineRunning)
+        {
+            StartCoroutine(RecolorPendingCountiesRoutine());
+        }
     }
 
-    private IEnumerator RecolorCounty(County county)
+    private IEnumerator RecolorPendingCountiesRoutine()
     {
-        if (county == null) yield break;
-
-        if (fullColorFillRunning || coloredMap == null ||
-            countyIdMap == null ||
-            !countyBounds.TryGetValue(county, out RectInt sourceBounds))
-        {
-            ColorFill();
+        if (fullColorFillRunning || pendingCountyRecolorRoutineRunning || coloredMap == null)
             yield break;
+
+        pendingCountyRecolorRoutineRunning = true;
+        while (pendingCountyRecolors.Count > 0 && coloredMap != null)
+        {
+            List<County> countiesToRecolor = new List<County>(pendingCountyRecolors);
+            pendingCountyRecolors.Clear();
+            foreach (County county in countiesToRecolor)
+                yield return StartCoroutine(RecolorCountyPixels(county));
+
+            coloredMap.Apply(false, false);
+            if (mapRenderer != null)
+                mapRenderer.material.mainTexture = coloredMap;
         }
+
+        pendingCountyRecolorRoutineRunning = false;
+        if (fullColorFillRequested)
+        {
+            fullColorFillRequested = false;
+            StartCoroutine(ColorFillRoutine());
+        }
+    }
+
+    private IEnumerator RecolorCountyPixels(County county)
+    {
+        if (county == null || countyIdMap == null ||
+            !countyBounds.TryGetValue(county, out RectInt sourceBounds))
+            yield break;
 
         int targetWidth = coloredMap.width;
         int targetHeight = coloredMap.height;
@@ -380,8 +419,6 @@ public class WorldHandler : MonoBehaviour
             coloredMap.SetPixels32(targetX, batchY, targetBlockWidth, batchHeight, targetPixels);
             yield return null;
         }
-
-        coloredMap.Apply(false, false);
     }
 
     void SpawnCountyCities()
@@ -453,6 +490,10 @@ public class WorldHandler : MonoBehaviour
 
         idMapWidth = countyIdMap.Width;
         idMapHeight = countyIdMap.Height;
+        Texture2D map = idMap != null ? idMap : GetDisplayedMapTexture();
+        double textureScale = map != null
+            ? (double)map.width * map.height / ((double)countyIdMap.Width * countyIdMap.Height)
+            : 1d;
         var stats = new Dictionary<int, RegionStats>();
         var unmatchedIds = new HashSet<int>();
         const int rowsPerBatch = 128;
@@ -502,7 +543,8 @@ public class WorldHandler : MonoBehaviour
             if (!counties.TryGetValue(item.Key, out County county)) continue;
 
             RegionStats region = item.Value;
-            county.SetMapArea(region.count,
+            long scaledArea = (long)System.Math.Min(region.count * textureScale, int.MaxValue);
+            county.SetMapArea(scaledArea,
                 (float)(region.sumX / region.count),
                 (float)(region.sumY / region.count));
             county.Grain = (int)((long)county.Population * county.Area / 100);
@@ -524,13 +566,13 @@ public class WorldHandler : MonoBehaviour
                 Debug.LogWarning($"County {item.Key} ({item.Value.name}) has no pixels in the id map, so its population is 0.");
         }
 
-        Debug.Log($"Id map ({countyIdMap.Width}x{countyIdMap.Height}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedIds.Count} raster ids with no county.");
+        Debug.Log($"Id map ({countyIdMap.Width}x{countyIdMap.Height}, area scale {textureScale:F4}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedIds.Count} raster ids with no county.");
     }
 
     /// <summary>Starts a batched repaint, coalescing requests made while one is already running.</summary>
     public void ColorFill()
     {
-        if (fullColorFillRunning)
+        if (fullColorFillRunning || pendingCountyRecolorRoutineRunning)
         {
             fullColorFillRequested = true;
             return;
@@ -637,6 +679,8 @@ public class WorldHandler : MonoBehaviour
         while (fullColorFillRequested);
 
         fullColorFillRunning = false;
+        if (pendingCountyRecolors.Count > 0 && !pendingCountyRecolorRoutineRunning)
+            StartCoroutine(RecolorPendingCountiesRoutine());
     }
 }
  
