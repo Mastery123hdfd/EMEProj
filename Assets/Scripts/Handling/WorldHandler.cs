@@ -476,9 +476,12 @@ public class WorldHandler : MonoBehaviour
             if (county == null || county.Area <= 0) continue;
 
             Vector3 position = UnitBody.ToWorldPosition(county.x, county.y);
-            position.y = height;
+            position.y = Mathf.Max(height, UnitBody.WorldHeight);
             GameObject city = Instantiate(source, position, source.transform.rotation, countyCitiesContainer);
             city.name = $"City ({county.name})";
+
+            foreach (Collider cityCollider in city.GetComponentsInChildren<Collider>(true))
+                cityCollider.enabled = false;
 
             Renderer[] renderers = city.GetComponentsInChildren<Renderer>(true);
             if (renderers.Length == 0)
