@@ -40,14 +40,14 @@ public class WorldHandler : MonoBehaviour
     static readonly Dictionary<string, float> CountyUnitPopulationRatios =
         new Dictionary<string, float>
         {
-            { "Infantry", 0.005f },
-            { "Crossbow", 0.002f },
-            { "Fire", 0.003f },
-            { "Cavalry", 0.00075f },
-            { "Commander", 0.0002f },
-            { "Engineer", 0.001f },
-            { "Patrol", 0.003f },
-            { "Trebuchet", 0.002f }
+            { "Infantry", 0.0005f },
+            { "Crossbow", 0.0002f },
+            { "Fire", 0.0003f },
+            { "Cavalry", 0.000075f },
+            { "Commander", 0.00002f },
+            { "Engineer", 0.0001f },
+            { "Patrol", 0.0003f },
+            { "Trebuchet", 0.0002f }
         };
 
     [Header("County id map (each county is a flat color that encodes its id)")]
@@ -66,6 +66,18 @@ public class WorldHandler : MonoBehaviour
     [SerializeField] private GameObject cityPrefab;
     private Material allyCityMaterial;
     private Material enemyCityMaterial;
+
+    private Texture2D GetColorSourceTexture()
+    {
+        Material sourceMaterial = mapRenderer != null ? mapRenderer.sharedMaterial : null;
+        Texture2D sourceTexture = sourceMaterial != null
+            ? sourceMaterial.mainTexture as Texture2D
+            : null;
+        if (sourceTexture != null) return sourceTexture;
+
+        if (idMap != null) return idMap;
+        return Resources.Load<Texture2D>(idMapResourceName);
+    }
 
     class RegionStats
     {
@@ -420,12 +432,6 @@ public class WorldHandler : MonoBehaviour
     {
         countyBounds.Clear();
 
-        Texture2D map = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
-        if (map == null)
-        {
-            Debug.LogError($"Id map texture not found. Assign WorldHandler.idMap, or put a texture named '{idMapResourceName}' in a Resources folder. Population and centers were not calculated.");
-            yield break;
-        }
         if (countyIdMap == null)
         {
             Debug.LogError("WorldHandler: compressed county map did not load. Population and centers were not calculated.", this);
@@ -477,16 +483,13 @@ public class WorldHandler : MonoBehaviour
                 yield return null;
         }
 
-        double textureScale = (double)map.width * map.height /
-            ((double)countyIdMap.Width * countyIdMap.Height);
         var seen = new HashSet<int>();
         foreach (var item in stats)
         {
             if (!counties.TryGetValue(item.Key, out County county)) continue;
 
             RegionStats region = item.Value;
-            long scaledArea = (long)System.Math.Min(region.count * textureScale, int.MaxValue);
-            county.SetMapArea(scaledArea,
+            county.SetMapArea(region.count,
                 (float)(region.sumX / region.count),
                 (float)(region.sumY / region.count));
             county.Grain = (int)((long)county.Population * county.Area / 100);
@@ -508,7 +511,7 @@ public class WorldHandler : MonoBehaviour
                 Debug.LogWarning($"County {item.Key} ({item.Value.name}) has no pixels in the id map, so its population is 0.");
         }
 
-        Debug.Log($"Id map '{map.name}' ({countyIdMap.Width}x{countyIdMap.Height}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedIds.Count} raster ids with no county.");
+        Debug.Log($"Id map ({countyIdMap.Width}x{countyIdMap.Height}): {seen.Count} counties found, {missing} counties with no pixels, {unmatchedIds.Count} raster ids with no county.");
     }
 
     /// <summary>Starts a batched repaint, coalescing requests made while one is already running.</summary>
@@ -531,7 +534,7 @@ public class WorldHandler : MonoBehaviour
         }
         fullColorFillRunning = true;
 
-        Texture2D map = idMap != null ? idMap : Resources.Load<Texture2D>(idMapResourceName);
+        Texture2D map = GetColorSourceTexture();
         if (counties == null || counties.Count == 0 || countyIdMap == null ||
             map == null || !map.isReadable || mapRenderer == null)
         {
