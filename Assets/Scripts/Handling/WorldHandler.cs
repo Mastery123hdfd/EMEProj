@@ -149,14 +149,12 @@ public class WorldHandler : MonoBehaviour
                     unitCount += army.AliveCount;
             }
 
-            int state = unitCount == 0 ? 0 : unitCount > 1 ? 2 : 1;
+            int state = unitCount == 0 ? 0 : 1;
             if (!cityUnitStates.TryGetValue(county, out int previousState) || previousState != state)
             {
                 cityUnitStates[county] = state;
                 cityHostilityTimers[county] = 0f;
             }
-
-            if (state == 1) continue;
 
             float interval = state == 0
                 ? UnstaffedHostilityInterval
@@ -166,12 +164,13 @@ public class WorldHandler : MonoBehaviour
             {
                 timer -= interval;
                 if (state == 0)
+                {
                     county.IncreaseHostility();
+                    if (Random.Range(0, HostilityChancePercent) < county.Hostility)
+                        SwitchCountySide(county);
+                }
                 else
                     county.DecreaseHostility();
-
-                if (Random.Range(0, HostilityChancePercent) < county.Hostility)
-                    SwitchCountySide(county);
             }
             cityHostilityTimers[county] = timer;
         }
@@ -331,6 +330,7 @@ public class WorldHandler : MonoBehaviour
     private void SwitchCountySide(County county)
     {
         county.side = !county.side;
+        county.ResetHostility();
         foreach (Army army in county.Armies)
         {
             if (army != null && army.Stationed == county)

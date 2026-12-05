@@ -29,6 +29,8 @@ namespace Cty.World
         /// <summary>Army speed before the units' DeltaSpeed values are added.</summary>
         public static float BaseSpeed = 0.3f;
         public const float MinSpeed = 0.05f;
+        // Unit detection values were authored at map-pixel scale; reduce their effective reach tenfold.
+        const float DetectionRangeScale = 0.1f;
         /// <summary>Food is eaten once every this many game seconds.</summary>
         public const float FoodSecondsPerTick = 10f;
         /// <summary>Within this many pixels of a stop counts as arrived.</summary>
@@ -45,7 +47,7 @@ namespace Cty.World
         public float Angle;                // direction of travel, radians
         public int Hostility;
         private static readonly System.Random Rand = new System.Random();
-        public int DetectionRadius;        // how far away other armies can detect this one
+        public float DetectionRadius;      // how far away other armies can detect this one
         private bool side;
         public Army enemy;
 
@@ -137,7 +139,7 @@ namespace Cty.World
             Capacity += u.AddCapacity;
             FoodStorage += u.FoodSupply;
             FoodConsumption += u.FoodConsumption;
-            DetectionRadius += u.AddDetection;
+            DetectionRadius += u.AddDetection * DetectionRangeScale;
             u.Side = side;
             u.X = Position.x;
             u.Y = Position.y;
@@ -173,7 +175,7 @@ namespace Cty.World
             Capacity -= u.AddCapacity;
             FoodStorage -= u.FoodSupply;
             FoodConsumption -= u.FoodConsumption;
-            DetectionRadius -= u.AddDetection;
+            DetectionRadius -= u.AddDetection * DetectionRangeScale;
             Food = Mathf.Min(Food, FoodStorage);
 
             if (ReferenceEquals(u, General))

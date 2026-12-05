@@ -54,7 +54,7 @@ namespace Cty.World
         // Divide by the id map's width / height to get UV coordinates.
         [JsonIgnore] public float x { get; set; }
         [JsonIgnore] public float y { get; set; }
-        [JsonIgnore] public int Hostility { get; private set; } = 20;
+        [JsonIgnore] public int Hostility { get; private set; }
 
         // Center of the county as a point, in id map pixels.
         [JsonIgnore] public Vector2 Position { get { return new Vector2(x, y); } }
@@ -156,7 +156,12 @@ namespace Cty.World
 
         public void DecreaseHostility()
         {
-            Hostility = Mathf.Max(Hostility - 1, 20);
+            Hostility = Mathf.Max(Hostility - 1, 0);
+        }
+
+        public void ResetHostility()
+        {
+            Hostility = 0;
         }
 
         // Takes grain out of the county's stock, for an army to eat. The stock is Grain / 100 * Population;
