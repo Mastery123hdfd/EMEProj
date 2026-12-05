@@ -26,7 +26,7 @@ public class WorldHandler : MonoBehaviour
     static public float SpeedModifier {get; set;}
 
     const int StartingGrain = 100;
-    const int MaxMapPixelsPerBatch = 262144;
+    const int MaxMapPixelsPerBatch = 65536;
     const float UnstaffedHostilityInterval = 5f;
     const float GarrisonedHostilityInterval = 4f;
     const int HostilityChancePercent = 100;
@@ -73,10 +73,19 @@ public class WorldHandler : MonoBehaviour
         Texture2D sourceTexture = sourceMaterial != null
             ? sourceMaterial.mainTexture as Texture2D
             : null;
-        if (sourceTexture != null) return sourceTexture;
+        if (sourceTexture != null && sourceTexture.isReadable) return sourceTexture;
 
-        if (idMap != null) return idMap;
-        return Resources.Load<Texture2D>(idMapResourceName);
+        if (idMap != null && idMap.isReadable) return idMap;
+        Texture2D resourceTexture = Resources.Load<Texture2D>(idMapResourceName);
+        return resourceTexture != null && resourceTexture.isReadable ? resourceTexture : null;
+    }
+
+    private static int MapSourceEdgeToTarget(int sourceEdge, int sourceSize, int targetSize)
+    {
+        return Mathf.Clamp(
+            Mathf.CeilToInt(sourceEdge * (float)targetSize / sourceSize - 0.5f),
+            0,
+            targetSize);
     }
 
     class RegionStats
@@ -155,8 +164,8 @@ public class WorldHandler : MonoBehaviour
         // Already loaded (a second WorldHandler in the scene, or domain reload is disabled).
         if (logged)
         {
+            StartCoroutine(ColorFillRoutine());
             yield return StartCoroutine(SpawnCountyUnits());
-            yield return StartCoroutine(ColorFillRoutine());
             SpawnCountyCities();
             yield break;
         }
@@ -212,8 +221,8 @@ public class WorldHandler : MonoBehaviour
 
         // Population = area in id map pixels (1 pixel = 1 person); x, y = center of that area.
         yield return StartCoroutine(ApplyMapAreas());
+        StartCoroutine(ColorFillRoutine());
         yield return StartCoroutine(SpawnCountyUnits());
-        yield return StartCoroutine(ColorFillRoutine());
         SpawnCountyCities();
 
         logged = true;
@@ -250,15 +259,14 @@ public class WorldHandler : MonoBehaviour
                 targetCounts[unitType] = targetCount;
                 totalTargetCount += targetCount;
             }
-            if (totalTargetCount == 0) continue;
-
-            Dictionary<string, int> currentCounts = new Dictionary<string, int>();
-            Army existingArmy = county.central;
-            foreach (Army.UnitCount count in existingArmy.Summary())
-                currentCounts[count.Type] = count.Alive + count.Dead;
 
             Army army = ArmyHandler.EnsureCentral(county);
             if (army == null) continue;
+            if (totalTargetCount == 0) continue;
+
+            Dictionary<string, int> currentCounts = new Dictionary<string, int>();
+            foreach (Army.UnitCount count in army.Summary())
+                currentCounts[count.Type] = count.Alive + count.Dead;
 
             foreach (string unitType in CountyUnitSpawnOrder)
             {
@@ -271,8 +279,8 @@ public class WorldHandler : MonoBehaviour
                     int added = ArmyHandler.AddPopulationUnits(unitType, army, county, batchCount);
                     if (added == 0)
                     {
-                        Debug.LogError($"WorldHandler: failed to add population units to '{county.name}'. Garrison spawning stopped.", this);
-                        yield break;
+                        Debug.LogError($"WorldHandler: failed to add {unitType} units to '{county.name}'. Skipping this unit type.", this);
+                        break;
                     }
 
                     countToSpawn -= added;
@@ -328,12 +336,10 @@ public class WorldHandler : MonoBehaviour
 
         int targetWidth = coloredMap.width;
         int targetHeight = coloredMap.height;
-        int targetX = Mathf.FloorToInt((float)sourceBounds.xMin * targetWidth / countyIdMap.Width);
-        int targetY = Mathf.FloorToInt((float)sourceBounds.yMin * targetHeight / countyIdMap.Height);
-        int targetMaxX = Mathf.Min(targetWidth - 1,
-            Mathf.CeilToInt((float)sourceBounds.xMax * targetWidth / countyIdMap.Width) - 1);
-        int targetMaxY = Mathf.Min(targetHeight - 1,
-            Mathf.CeilToInt((float)sourceBounds.yMax * targetHeight / countyIdMap.Height) - 1);
+        int targetX = MapSourceEdgeToTarget(sourceBounds.xMin, countyIdMap.Width, targetWidth);
+        int targetY = MapSourceEdgeToTarget(sourceBounds.yMin, countyIdMap.Height, targetHeight);
+        int targetMaxX = MapSourceEdgeToTarget(sourceBounds.xMax + 1, countyIdMap.Width, targetWidth) - 1;
+        int targetMaxY = MapSourceEdgeToTarget(sourceBounds.yMax + 1, countyIdMap.Height, targetHeight) - 1;
         int targetBlockWidth = targetMaxX - targetX + 1;
         if (targetBlockWidth <= 0 || targetMaxY < targetY) yield break;
 
@@ -353,14 +359,21 @@ public class WorldHandler : MonoBehaviour
                 int y = batchY + row;
                 int sourceY = Mathf.Min(countyIdMap.Height - 1,
                     (int)((y + 0.5f) * countyIdMap.Height / targetHeight));
-                int runIndex = 0;
-                for (int x = 0; x < targetBlockWidth; x++)
+                int runCount = countyIdMap.GetRunCount(sourceY);
+                for (int run = 0; run < runCount; run++)
                 {
-                    int targetPixelX = targetX + x;
-                    int sourceX = Mathf.Min(countyIdMap.Width - 1,
-                        (int)((targetPixelX + 0.5f) * countyIdMap.Width / targetWidth));
-                    if (countyIdMap.GetIdAtX(sourceX, sourceY, ref runIndex) == county.id)
-                        targetPixels[row * targetBlockWidth + x] = fill;
+                    if (countyIdMap.GetRunId(sourceY, run) != county.id) continue;
+
+                    int sourceStartX = countyIdMap.GetRunStartX(sourceY, run);
+                    int sourceEndX = run + 1 < runCount
+                        ? countyIdMap.GetRunStartX(sourceY, run + 1)
+                        : countyIdMap.Width;
+                    int spanStartX = Mathf.Max(targetX,
+                        MapSourceEdgeToTarget(sourceStartX, countyIdMap.Width, targetWidth));
+                    int spanEndX = Mathf.Min(targetX + targetBlockWidth,
+                        MapSourceEdgeToTarget(sourceEndX, countyIdMap.Width, targetWidth));
+                    for (int x = spanStartX; x < spanEndX; x++)
+                        targetPixels[row * targetBlockWidth + x - targetX] = fill;
                 }
             }
 
@@ -591,17 +604,26 @@ public class WorldHandler : MonoBehaviour
                     int targetY = startY + row;
                     int sourceY = Mathf.Min(countyIdMap.Height - 1,
                         (int)((targetY + 0.5f) * countyIdMap.Height / height));
-                    int runIndex = 0;
                     int rowOffset = row * width;
-                    for (int x = 0; x < width; x++)
+                    int runCount = countyIdMap.GetRunCount(sourceY);
+                    for (int run = 0; run < runCount; run++)
                     {
-                        int sourceX = Mathf.Min(countyIdMap.Width - 1,
-                            (int)((x + 0.5f) * countyIdMap.Width / width));
-                        int id = countyIdMap.GetIdAtX(sourceX, sourceY, ref runIndex);
-                        if (counties.TryGetValue(id, out County county))
-                            pixels[rowOffset + x] = county.side
-                                ? new Color32(0, 255, 0, 255)
-                                : new Color32(255, 0, 0, 255);
+                        int id = countyIdMap.GetRunId(sourceY, run);
+                        if (!counties.TryGetValue(id, out County county)) continue;
+
+                        int sourceStartX = countyIdMap.GetRunStartX(sourceY, run);
+                        int sourceEndX = run + 1 < runCount
+                            ? countyIdMap.GetRunStartX(sourceY, run + 1)
+                            : countyIdMap.Width;
+                        int spanStartX = MapSourceEdgeToTarget(
+                            sourceStartX, countyIdMap.Width, width);
+                        int spanEndX = MapSourceEdgeToTarget(
+                            sourceEndX, countyIdMap.Width, width);
+                        Color32 fill = county.side
+                            ? new Color32(0, 255, 0, 255)
+                            : new Color32(255, 0, 0, 255);
+                        for (int x = spanStartX; x < spanEndX; x++)
+                            pixels[rowOffset + x] = fill;
                     }
                 }
 
