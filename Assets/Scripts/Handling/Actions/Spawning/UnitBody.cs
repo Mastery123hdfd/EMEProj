@@ -54,6 +54,7 @@ namespace Cty.World
         internal static void SyncModelPosition(
             Transform model, float mapX, float mapY, ref Vector2 lastPosition, ref bool initialized)
         {
+            if (!model.gameObject.activeInHierarchy) return;
             if (initialized && lastPosition.x == mapX && lastPosition.y == mapY) return;
 
             model.position = ToWorldPosition(mapX, mapY);

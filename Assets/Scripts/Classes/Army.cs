@@ -112,6 +112,14 @@ namespace Cty.World
             return AddUnit(u, true);
         }
 
+        internal void SetSideFromCounty(bool countySide)
+        {
+            side = countySide;
+            enemy = null;
+            foreach (Units unit in ContainedUnits)
+                unit.Side = countySide;
+        }
+
         internal bool AddPopulationUnit(Units u)
         {
             return AddUnit(u, false);

@@ -122,18 +122,26 @@ public class ArmyHandler : MonoBehaviour
         return army;
     }
 
+    public static void NotifyArmiesChanged()
+    {
+        if (ArmiesChanged != null) ArmiesChanged();
+    }
+
     /// <summary>
     /// Puts the county's own army (County.central) on the map so it can be sent places: it is placed in the county and
     /// added to ArmyPairs, so it is updated every frame, appears in the army lists, and units can be spawned into it.
     /// It is registered under the county's name, or "name Garrison", "name Garrison 2", ... if that name is taken
     /// (county names are not unique). Does nothing if it is already registered. Returns it.
     /// </summary>
-    public static Army EnsureCentral(County county)
+    public static Army EnsureCentral(County county, bool notifyChanges = true)
     {
         if (county == null) return null;
 
         Army central = county.central;
-        if (ArmyPairs.ContainsValue(central)) return central;
+        if (!string.IsNullOrEmpty(central.Name) &&
+            ArmyPairs.TryGetValue(central.Name, out Army registered) &&
+            ReferenceEquals(registered, central))
+            return central;
 
         string baseName = string.IsNullOrWhiteSpace(central.Name) ? "Garrison" : central.Name.Trim();
         string name = baseName;
@@ -145,7 +153,7 @@ public class ArmyHandler : MonoBehaviour
         central.Name = name;
         central.PlaceAt(county);
         ArmyPairs.Add(name, central);
-        if (ArmiesChanged != null) ArmiesChanged();
+        if (notifyChanges) NotifyArmiesChanged();
         return central;
     }
 

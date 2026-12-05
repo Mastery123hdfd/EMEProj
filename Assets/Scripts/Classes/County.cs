@@ -72,11 +72,7 @@ namespace Cty.World
             {
                 if (sideSet) return sideValue;
 
-                float mapHeight = WorldHandler.idMapHeight;
-                float borderY = mapHeight > 0
-                    ? NorthBorderY * mapHeight / NorthBorderReferenceMapHeight
-                    : NorthBorderY;
-                return y <= borderY;
+                return SideAtY(y);
             }
             set
             {
@@ -89,6 +85,15 @@ namespace Cty.World
         }
         private bool sideValue;
         private bool sideSet;
+
+        private static bool SideAtY(float countyY)
+        {
+            float mapHeight = WorldHandler.idMapHeight;
+            float borderY = mapHeight > 0
+                ? NorthBorderY * mapHeight / NorthBorderReferenceMapHeight
+                : NorthBorderY;
+            return countyY <= borderY;
+        }
 
         // The county's own army. Created the first time it is used (so counties loaded from the JSON have one too, and
         // not every county builds an army at start-up), on the county's side. It is not placed in the county or added to
@@ -128,6 +133,20 @@ namespace Cty.World
             Population = (int)(System.Math.Min(pixels, int.MaxValue) *Random.Range(0.75f,2f));
             x = centerX;
             y = centerY;
+            sideSet = false;
+            sideValue = false;
+
+            bool locationSide = SideAtY(centerY);
+            List<Army> stationedArmies = new List<Army>(Armies);
+            foreach (Army army in stationedArmies)
+            {
+                if (army == null || army.Stationed != this) continue;
+                army.SetSideFromCounty(locationSide);
+                army.PlaceAt(this);
+            }
+
+            if (centralArmy != null)
+                centralArmy.SetSideFromCounty(locationSide);
         }
 
         public void IncreaseHostility()

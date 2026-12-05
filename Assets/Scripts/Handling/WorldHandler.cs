@@ -14,6 +14,7 @@ public class WorldHandler : MonoBehaviour
     static public int idMapWidth;   // id map size in pixels, set when the map is loaded.
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
     static Transform countyCitiesContainer;
+    private static bool mapDataReady;
     private IdMap countyIdMap;
     private readonly Dictionary<County, Renderer[]> countyCityRenderers = new Dictionary<County, Renderer[]>();
     private readonly Dictionary<County, float> cityHostilityTimers = new Dictionary<County, float>();
@@ -32,6 +33,20 @@ public class WorldHandler : MonoBehaviour
     const float UnstaffedHostilityInterval = 5f;
     const float GarrisonedHostilityInterval = 4f;
     const int HostilityChancePercent = 100;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        counties = null;
+        prefectures.Clear();
+        provinces.Clear();
+        logged = false;
+        idMapWidth = 0;
+        idMapHeight = 0;
+        countyCitiesContainer = null;
+        mapDataReady = false;
+        SpeedModifier = 0f;
+    }
 
     static readonly string[] CountyUnitSpawnOrder =
     {
@@ -118,7 +133,7 @@ public class WorldHandler : MonoBehaviour
 
     void Update()
     {
-        if (counties == null || counties.Count == 0) return;
+        if (!mapDataReady || counties == null || counties.Count == 0) return;
 
         float deltaTime = Time.deltaTime * Mathf.Max(SpeedModifier, 0f);
         if (deltaTime <= 0f) return;
@@ -173,7 +188,8 @@ public class WorldHandler : MonoBehaviour
         {
             StartCoroutine(ColorFillRoutine());
             yield return StartCoroutine(SpawnCountyUnits());
-            SpawnCountyCities();
+            yield return StartCoroutine(SpawnCountyCities());
+            mapDataReady = true;
             yield break;
         }
 
@@ -230,9 +246,10 @@ public class WorldHandler : MonoBehaviour
         yield return StartCoroutine(ApplyMapAreas());
         StartCoroutine(ColorFillRoutine());
         yield return StartCoroutine(SpawnCountyUnits());
-        SpawnCountyCities();
+        yield return StartCoroutine(SpawnCountyCities());
 
         logged = true;
+        mapDataReady = true;
 
         Debug.Log($"Completed JSON loading: {counties.Count} counties, ids {minId}..{maxId}, {unnamed} without a name");
         if (minId <= 0) Debug.LogWarning("A county has id 0 or lower. Id 0 is black in the raster, which is also the background.");
@@ -251,6 +268,7 @@ public class WorldHandler : MonoBehaviour
     {
         if (counties == null) yield break;
 
+        int initialArmyCount = ArmyHandler.ArmyPairs.Count;
         const int unitsPerFrame = 128;
         int unitsSinceYield = 0;
         foreach (County county in counties.Values)
@@ -272,7 +290,7 @@ public class WorldHandler : MonoBehaviour
                 totalTargetCount = 1;
             }
 
-            Army army = ArmyHandler.EnsureCentral(county);
+            Army army = ArmyHandler.EnsureCentral(county, false);
             if (army == null) continue;
             if (totalTargetCount == 0) continue;
 
@@ -305,6 +323,9 @@ public class WorldHandler : MonoBehaviour
                 }
             }
         }
+
+        if (ArmyHandler.ArmyPairs.Count != initialArmyCount)
+            ArmyHandler.NotifyArmiesChanged();
     }
 
     private void SwitchCountySide(County county)
@@ -421,16 +442,16 @@ public class WorldHandler : MonoBehaviour
         }
     }
 
-    void SpawnCountyCities()
+    IEnumerator SpawnCountyCities()
     {
-        if (countyCitiesContainer != null || counties == null || counties.Count == 0) return;
+        if (countyCitiesContainer != null || counties == null || counties.Count == 0) yield break;
 
         allyCityMaterial = Resources.Load<Material>("Materials/Ally");
         enemyCityMaterial = Resources.Load<Material>("Materials/Enemy");
         if (allyCityMaterial == null || enemyCityMaterial == null)
         {
             Debug.LogError("County cities require Materials/Ally and Materials/Enemy in a Resources folder.", this);
-            return;
+            yield break;
         }
 
         GameObject source = cityPrefab;
@@ -449,6 +470,7 @@ public class WorldHandler : MonoBehaviour
         countyCitiesContainer = new GameObject("County Cities").transform;
         countyCitiesContainer.SetParent(transform, false);
 
+        int citiesSinceYield = 0;
         foreach (County county in counties.Values)
         {
             if (county == null || county.Area <= 0) continue;
@@ -472,6 +494,11 @@ public class WorldHandler : MonoBehaviour
             }
 
             city.SetActive(true);
+            if (++citiesSinceYield >= 32)
+            {
+                citiesSinceYield = 0;
+                yield return null;
+            }
         }
 
         if (destroySource) Destroy(source);
