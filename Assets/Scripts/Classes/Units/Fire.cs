@@ -25,6 +25,8 @@ namespace Cty.World
         public int AttackPower { get; set; } = 100;   // each Fire projectile deals 100 damage
         public bool Alive { get; set; } = true;
         public List<Units> Targets { get; set; }
+        private Vector2 lastModelPosition;
+        private bool modelPositionInitialized;
 
         // Fire weapons stand in the Center wing, in its front row, and can only shoot straight ahead.
         public UnitRole Role => UnitRole.FireWeapon;
@@ -54,7 +56,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0;
-            transform.position = UnitBody.ToWorldPosition(X, Y);
+            UnitBody.SyncModelPosition(transform, X, Y, ref lastModelPosition, ref modelPositionInitialized);
         }
     }
 }

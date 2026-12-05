@@ -430,7 +430,7 @@ public class ArmyHandler : MonoBehaviour
             Units unit = CreateUnit(unitType, army.Side, at.x, at.y, out string key);
             bool originalBypassCapacity = unit.BypassCapacity;
             unit.BypassCapacity = true;
-            bool joined = army.AddUnit(unit);
+            bool joined = army.AddPopulationUnit(unit);
             unit.BypassCapacity = originalBypassCapacity;
             UnitPairs.Remove(key);
 

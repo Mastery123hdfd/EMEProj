@@ -29,6 +29,8 @@ namespace Cty.World
         public float Health { get; set; } = 100f;
         public int AttackPower { get; set; } = 150;   // each Rock deals 150 damage
         public bool Alive { get; set; } = true;
+        private Vector2 lastModelPosition;
+        private bool modelPositionInitialized;
 
         public UnitRole Role => UnitRole.Trebuchet;
         public float Facing { get; set; }
@@ -67,7 +69,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0;
-            transform.position = UnitBody.ToWorldPosition(X, Y);
+            UnitBody.SyncModelPosition(transform, X, Y, ref lastModelPosition, ref modelPositionInitialized);
         }
 
         public void Convert()

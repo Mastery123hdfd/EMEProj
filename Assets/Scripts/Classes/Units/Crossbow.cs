@@ -20,6 +20,8 @@ namespace Cty.World
         public float Health { get; set; } = 100f;
         public int AttackPower { get; set; } = 50;    // each Crossbow projectile deals 50 damage
         public bool Alive { get; set; } = true;
+        private Vector2 lastModelPosition;
+        private bool modelPositionInitialized;
         public List<Units> Target { get; set; }
 
         // Crossbows are split across the Left Wing, Center and Right Wing, behind the infantry in each,
@@ -55,7 +57,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0;
-            transform.position = UnitBody.ToWorldPosition(X, Y);
+            UnitBody.SyncModelPosition(transform, X, Y, ref lastModelPosition, ref modelPositionInitialized);
         }
     }
 }

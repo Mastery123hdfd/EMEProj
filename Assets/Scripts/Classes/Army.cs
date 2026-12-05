@@ -37,6 +37,7 @@ namespace Cty.World
         public List<Units> ContainedUnits = new List<Units>();
         private int Radius;                // 'radar range' this army uses to detect other armies
         private int Capacity;
+        private int aliveCount;
         private int FoodConsumption;
         private int FoodStorage;
         private float Food;
@@ -103,27 +104,27 @@ namespace Cty.World
 
         public int GetCount() { return ContainedUnits.Count; }
 
-        public int AliveCount
-        {
-            get
-            {
-                int n = 0;
-                foreach (Units u in ContainedUnits)
-                {
-                    if (u.Alive) n++;
-                }
-                return n;
-            }
-        }
+        public int AliveCount { get { return aliveCount; } }
 
         // ---- Units ---------------------------------------------------------------------------------------
         public bool AddUnit(Units u)
         {
-            if (u == null || ContainsUnit(u)) return false;
+            return AddUnit(u, true);
+        }
+
+        internal bool AddPopulationUnit(Units u)
+        {
+            return AddUnit(u, false);
+        }
+
+        bool AddUnit(Units u, bool checkForDuplicate)
+        {
+            if (u == null || (checkForDuplicate && ContainsUnit(u))) return false;
             // Let the first unit seed an army; later additions must fit its capacity.
             if (GetCount() > 0 && GetCount() + 1 > Capacity + u.AddCapacity && !u.BypassCapacity) return false;
 
             ContainedUnits.Add(u);
+            if (u.Alive) aliveCount++;
             Radius += u.AddRadius;
             Capacity += u.AddCapacity;
             FoodStorage += u.FoodSupply;
@@ -159,6 +160,7 @@ namespace Cty.World
             if (index < 0) return false;
 
             ContainedUnits.RemoveAt(index);
+            if (u.Alive) aliveCount--;
             Radius -= u.AddRadius;
             Capacity -= u.AddCapacity;
             FoodStorage -= u.FoodSupply;
@@ -355,13 +357,14 @@ namespace Cty.World
 
         void UpdateAlive()
         {
-            bool any = false;
+            int living = 0;
             foreach (Units u in ContainedUnits)
             {
                 u.Update();   // refreshes Alive from Health
-                if (u.Alive) any = true;
+                if (u.Alive) living++;
             }
-            Alive = any;
+            aliveCount = living;
+            Alive = aliveCount > 0;
 
             if (General != null && !General.Alive) PromoteGeneral();
         }

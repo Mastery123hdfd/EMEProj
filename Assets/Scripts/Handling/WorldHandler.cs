@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Newtonsoft.Json;
@@ -151,29 +152,29 @@ public class WorldHandler : MonoBehaviour
         }
     }
 
-    void Start()
+    IEnumerator Start()
     {
         CountyHandler ch = new CountyHandler(); //Awaken
         // Already loaded (a second WorldHandler in the scene, or domain reload is disabled).
         if (logged)
         {
-            SpawnCountyUnits();
+            yield return StartCoroutine(SpawnCountyUnits());
             ColorFill();
             SpawnCountyCities();
-            return;
+            yield break;
         }
 
         TextAsset file = Resources.Load<TextAsset>("province_data");
         if (file == null)
         {
             Debug.LogError("Resources/province_data not found");
-            return;
+            yield break;
         }
         counties = JsonConvert.DeserializeObject<Dictionary<int, County>>(file.text);
         if (counties == null)
         {
             Debug.LogError("province_data.json deserialized to null");
-            return;
+            yield break;
         }
 
         provinces.Clear();
@@ -214,7 +215,7 @@ public class WorldHandler : MonoBehaviour
 
         // Population = area in id map pixels (1 pixel = 1 person); x, y = center of that area.
         ApplyMapAreas();
-        SpawnCountyUnits();
+        yield return StartCoroutine(SpawnCountyUnits());
         SpawnCountyCities();
 
         logged = true;
@@ -232,10 +233,12 @@ public class WorldHandler : MonoBehaviour
         }
     }
 
-    private void SpawnCountyUnits()
+    private IEnumerator SpawnCountyUnits()
     {
-        if (counties == null) return;
+        if (counties == null) yield break;
 
+        const int unitsPerFrame = 128;
+        int unitsSinceYield = 0;
         foreach (County county in counties.Values)
         {
             if (county == null || county.Area <= 0 || county.Population <= 0) continue;
@@ -264,8 +267,24 @@ public class WorldHandler : MonoBehaviour
                 int targetCount = targetCounts[unitType];
                 currentCounts.TryGetValue(unitType, out int existingCount);
                 int countToSpawn = Mathf.Max(0, targetCount - existingCount);
-                if (countToSpawn > 0)
-                    ArmyHandler.AddPopulationUnits(unitType, army, county, countToSpawn);
+                while (countToSpawn > 0)
+                {
+                    int batchCount = Mathf.Min(countToSpawn, unitsPerFrame - unitsSinceYield);
+                    int added = ArmyHandler.AddPopulationUnits(unitType, army, county, batchCount);
+                    if (added == 0)
+                    {
+                        Debug.LogError($"WorldHandler: failed to add population units to '{county.name}'. Garrison spawning stopped.", this);
+                        yield break;
+                    }
+
+                    countToSpawn -= added;
+                    unitsSinceYield += added;
+                    if (unitsSinceYield >= unitsPerFrame)
+                    {
+                        unitsSinceYield = 0;
+                        yield return null;
+                    }
+                }
             }
         }
     }

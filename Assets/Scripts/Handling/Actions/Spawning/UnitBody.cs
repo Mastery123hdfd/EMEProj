@@ -50,5 +50,15 @@ namespace Cty.World
             float worldZ = (mapY / sourceHeight - 0.5f) * MapWorldDepth;
             return new Vector3(worldX, WorldHeight, worldZ);
         }
+
+        internal static void SyncModelPosition(
+            Transform model, float mapX, float mapY, ref Vector2 lastPosition, ref bool initialized)
+        {
+            if (initialized && lastPosition.x == mapX && lastPosition.y == mapY) return;
+
+            model.position = ToWorldPosition(mapX, mapY);
+            lastPosition = new Vector2(mapX, mapY);
+            initialized = true;
+        }
     }
 }

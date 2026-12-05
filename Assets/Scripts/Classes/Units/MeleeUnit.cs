@@ -36,6 +36,8 @@ namespace Cty.World
         public int AttackPower { get; set; } = 30;
         public bool Alive { get; set; } = true;
         public float Facing { get; set; }
+        private Vector2 lastModelPosition;
+        private bool modelPositionInitialized;
 
         /// <summary>How close an enemy must be to be hit. Subclasses set it in their constructor.</summary>
         public float Reach { get; protected set; } = 3f;
@@ -73,7 +75,7 @@ namespace Cty.World
         public void Update()
         {
             Alive = Health > 0f;
-            transform.position = UnitBody.ToWorldPosition(X, Y);
+            UnitBody.SyncModelPosition(transform, X, Y, ref lastModelPosition, ref modelPositionInitialized);
         }
         public void SetCoordinates(float x, float y)
         {

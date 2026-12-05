@@ -32,6 +32,8 @@ public class Commander : MonoBehaviour, Units, IWingUnit
     public float Health { get; set; } = 100f;
     public int AttackPower { get; set; } = 20;
     public bool Alive { get; set; } = true;
+    private Vector2 lastModelPosition;
+    private bool modelPositionInitialized;
     public void SetCoordinates(float x, float y)
     {
         X = x;
@@ -365,6 +367,6 @@ public class Commander : MonoBehaviour, Units, IWingUnit
     public void Update()
     {
         Alive = Health > 0;
-        transform.position = UnitBody.ToWorldPosition(X, Y);
+        UnitBody.SyncModelPosition(transform, X, Y, ref lastModelPosition, ref modelPositionInitialized);
     }
 }
