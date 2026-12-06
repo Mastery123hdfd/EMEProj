@@ -11,6 +11,7 @@ namespace Cty.World
         private readonly Texture2D routeMap;
         private readonly List<Route> routes = new List<Route>();
         private readonly List<Army> armies = new List<Army>();
+        private readonly List<Army> allArmies = new List<Army>();
         private readonly List<string> routeChoices = new List<string>();
 
         private Button militaryTab;
@@ -339,9 +340,12 @@ namespace Cty.World
                 if (route != null) routes.Add(route);
             }
             armies.Clear();
+            allArmies.Clear();
             foreach (Army army in ArmyHandler.ArmyPairs.Values)
             {
-                if (army != null) armies.Add(army);
+                if (army == null) continue;
+                allArmies.Add(army);
+                if (!army.IsCountyArmy) armies.Add(army);
             }
 
             if (routeList != null) routeList.Rebuild();
@@ -407,7 +411,7 @@ namespace Cty.World
             List<string> nextLines = new List<string>();
             if (selectedRoute != null)
             {
-                foreach (Army army in armies)
+                foreach (Army army in allArmies)
                 {
                     if (ReferenceEquals(army.Route, selectedRoute) && army.State != Army.Phase.Idle)
                         nextLines.Add(army.Name + (army.PendingRoute != null ? " (route change pending)" : ""));
