@@ -207,26 +207,30 @@ namespace Cty.World
             militaryStatus = AddLabel(display, "Select an army to view its units and route.", 22);
             armyTitle = AddLabel(display, "", 30);
             armyRoute = AddLabel(display, "", 22);
-            AddLabel(display, "Units in this army", 22);
-            armyUnits = CreateTextList(display, "armyUnitList");
 
             VisualElement routeRow = new VisualElement();
             routeRow.style.flexDirection = FlexDirection.Row;
             routeRow.style.alignItems = Align.Center;
             routeRow.style.marginTop = 14;
+            routeRow.style.flexShrink = 0;
             display.Add(routeRow);
 
             armyRouteDropdown = new DropdownField("Change route");
             armyRouteDropdown.style.width = 500;
             armyRouteDropdown.style.marginRight = 12;
+            armyRouteDropdown.style.color = Color.white;
             routeRow.Add(armyRouteDropdown);
 
             changeArmyRoute = new Button(OnChangeArmyRoute) { text = "Set route" };
             changeArmyRoute.style.width = 180;
             changeArmyRoute.style.height = 48;
+            changeArmyRoute.style.flexShrink = 0;
+            changeArmyRoute.style.color = Color.white;
             routeRow.Add(changeArmyRoute);
 
             armyRouteStatus = AddLabel(display, "", 18);
+            AddLabel(display, "Units in this army", 22);
+            armyUnits = CreateTextList(display, "armyUnitList");
         }
 
         private static Label AddLabel(VisualElement parent, string text, int fontSize)
