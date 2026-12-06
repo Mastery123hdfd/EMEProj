@@ -63,6 +63,7 @@ namespace Cty.World
         // ---- State ---------------------------------------------------------------------------------------
         public bool Side { get { return side; } }
         public bool Alive { get; private set; }
+        public bool IsCountyArmy { get; internal set; }
         public int RadarRadius { get { return Radius; } }
         public Vector2 Position { get; private set; }
         /// <summary>The county the army is standing in, or null while it is travelling.</summary>

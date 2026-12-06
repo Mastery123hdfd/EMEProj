@@ -129,7 +129,8 @@ public class ArmyHandler : MonoBehaviour
 
     /// <summary>
     /// Puts the county's own army (County.central) on the map so it can be sent places: it is placed in the county and
-    /// added to ArmyPairs, so it is updated every frame, appears in the army lists, and units can be spawned into it.
+    /// added to ArmyPairs, so it is updated every frame and units can be spawned into it. The Military menu omits these
+    /// county armies from its army roster.
     /// It is registered under the county's name, or "name Garrison", "name Garrison 2", ... if that name is taken
     /// (county names are not unique). Does nothing if it is already registered. Returns it.
     /// </summary>
@@ -138,6 +139,7 @@ public class ArmyHandler : MonoBehaviour
         if (county == null) return null;
 
         Army central = county.central;
+        central.IsCountyArmy = true;
         if (!string.IsNullOrEmpty(central.Name) &&
             ArmyPairs.TryGetValue(central.Name, out Army registered) &&
             ReferenceEquals(registered, central))
