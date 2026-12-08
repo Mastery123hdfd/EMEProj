@@ -158,10 +158,26 @@ namespace Cty.World
         private void Spawn(string type)
         {
             County at = Player.selected;
-            if (at == null)
+            if (!Player.CanControl(at))
             {
-                Debug.LogWarning("UnitSpawnButtons: no county is selected. Double-click a county first.");
+                Debug.LogWarning("UnitSpawnButtons: select one of your own counties first.");
                 return;
+            }
+
+            Spawn(type, at, null, true);
+        }
+
+        public void SpawnFromNetwork(string type, County at, Vector2 position)
+        {
+            Spawn(type, at, position, false);
+        }
+
+        private bool Spawn(string type, County at, Vector2? networkPosition, bool sendToServer)
+        {
+            if (!Player.CanControl(at) && sendToServer)
+            {
+                Debug.LogWarning("UnitSpawnButtons: you can only deploy units to your own counties.");
+                return false;
             }
 
             GameObject template = FindTemplate(type);
@@ -170,15 +186,27 @@ namespace Cty.World
                 if (reported.Add(type))
                     Debug.LogError($"UnitSpawnButtons: no GameObject to copy for '{type}'. Add an entry to Templates, name a GameObject in the scene '{type}', " +
                                    "or put a prefab with that name in a Resources folder.");
-                return;
+                return false;
             }
 
             string key;
-            Units unit = ArmyHandler.SpawnUnit(type, at, spawnRadius, out key);
-            if (unit == null) return;
+            Vector2 spawnPosition;
+            Units unit;
+            if (networkPosition.HasValue)
+            {
+                unit = ArmyHandler.SpawnUnit(type, at, 0f, out key);
+                if (unit != null) unit.SetCoordinates(networkPosition.Value.x, networkPosition.Value.y);
+                spawnPosition = networkPosition.Value;
+            }
+            else
+            {
+                unit = ArmyHandler.SpawnUnit(type, at, spawnRadius, out key);
+                spawnPosition = unit != null ? new Vector2(unit.X, unit.Y) : Vector2.zero;
+            }
+            if (unit == null) return false;
 
             // The physical GameObject: a copy of the template, which then follows the unit on the map's X/Z plane.
-            Vector3 position = UnitBody.ToWorldPosition(unit.X, unit.Y);
+            Vector3 position = UnitBody.ToWorldPosition(spawnPosition.x, spawnPosition.y);
             GameObject body = Instantiate(template, position, template.transform.rotation, Container());
             body.name = key;
             foreach (Collider unitCollider in body.GetComponentsInChildren<Collider>(true))
@@ -192,6 +220,20 @@ namespace Cty.World
             follower.Bind(unit);
 
             Debug.Log($"UnitSpawnButtons: spawned {key} at ({unit.X:F1}, {unit.Y:F1}), near {at.name} ({at.x:F1}, {at.y:F1}).");
+
+            if (sendToServer)
+            {
+                MultiplayerClient.SendAction(new MultiplayerPacket
+                {
+                    type = "deploy unit",
+                    unitType = type,
+                    spawnMode = "independent",
+                    countyId = at.id,
+                    x = spawnPosition.x,
+                    y = spawnPosition.y
+                });
+            }
+            return true;
         }
 
         private GameObject FindTemplate(string type)

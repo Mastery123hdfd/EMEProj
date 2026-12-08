@@ -129,7 +129,7 @@ namespace Cty.Handler
         // ------------------------------------------------------------------
         void HandleClick(County C)
         {
-            if (C == null)
+            if (!Player.CanControl(C))
             {
                 lastClicked = null;
                 return;
@@ -224,7 +224,11 @@ namespace Cty.Handler
 
         void Display(County C)
         {
-            if (C == null) return;
+            if (!Player.CanControl(C))
+            {
+                Clear();
+                return;
+            }
             selected = C;
 
             rows.Clear();
@@ -243,8 +247,14 @@ namespace Cty.Handler
             }
             else
             {
+                bool hasOwnArmy = false;
                 foreach (Army army in C.Armies)
+                {
+                    if (army == null || army.Side != Player.Side) continue;
                     rows.Add(new Row { Kind = RowKind.Army, Text = ArmyLabel(army), Army = army });
+                    hasOwnArmy = true;
+                }
+                if (!hasOwnArmy) rows.Add(new Row { Kind = RowKind.Text, Text = "None" });
             }
 
             countyAttributes.Rebuild();

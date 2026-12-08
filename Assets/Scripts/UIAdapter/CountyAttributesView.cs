@@ -227,6 +227,13 @@ namespace Cty.World
             }
 
             BuildLines(shownCounty, newItems);
+            bool canControl = Player.CanControl(shownCounty);
+            if (armyControls != null)
+                armyControls.style.display = canControl ? DisplayStyle.Flex : DisplayStyle.None;
+            if (createArmyButton != null)
+                createArmyButton.style.display = canControl ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!canControl && armyCreationMenu != null)
+                armyCreationMenu.style.display = DisplayStyle.None;
 
             if (force || !SameLines(newItems, attributeItems))
             {
@@ -236,6 +243,7 @@ namespace Cty.World
             }
 
             RefreshArmyDropdown();
+            armyControls.style.display = DisplayStyle.None;
         }
 
         private static bool SameLines(List<string> a, List<string> b)
@@ -253,20 +261,20 @@ namespace Cty.World
             lines.Clear();
             if (county == null) return;
 
-            // Basic county information
             lines.Add($"Name: {county.name}");
-            lines.Add($"Population: {county.Population.ToString("N0", CultureInfo.InvariantCulture)}");
-            lines.Add($"Grain: {county.Grain}");
-
-            // Truncate Area to 2 decimal places instead of rounding.
             float truncatedArea = Mathf.Floor(county.Area * 100f) / 100f;
             lines.Add($"Area: {truncatedArea.ToString("F2", CultureInfo.InvariantCulture)}");
+            if (!Player.CanControl(county)) return;
+
+            lines.Add($"Population: {county.Population.ToString("N0", CultureInfo.InvariantCulture)}");
+            float availableGrain = county.Grain / 100f * county.Population;
+            lines.Add($"Grain: {availableGrain.ToString("N0", CultureInfo.InvariantCulture)}");
 
             // Every army standing here, with its units counted by type.
             for (int i = 0; i < county.Armies.Count; i++)
             {
                 Army army = county.Armies[i];
-                if (army == null) continue;
+                if (army == null || !Player.HasSideAssignment || army.Side != Player.Side) continue;
 
                 lines.Add(army.Name);
                 lines.Add("--- Units ---");
@@ -367,11 +375,14 @@ namespace Cty.World
             if (sendToArmyDropdown == null) return;
 
             List<string> targets = new List<string>();
-            Army central = shownCounty != null ? shownCounty.central : null;
-            foreach (KeyValuePair<string, Army> entry in ArmyHandler.ArmyPairs)
+            Army central = Player.CanControl(shownCounty) ? shownCounty.central : null;
+            if (Player.CanControl(shownCounty))
             {
-                if (entry.Value != null && !entry.Value.IsCountyArmy && !ReferenceEquals(entry.Value, central))
-                    targets.Add(entry.Key);
+                foreach (KeyValuePair<string, Army> entry in ArmyHandler.ArmyPairs)
+                {
+                    if (entry.Value != null && entry.Value.Side == Player.Side && !entry.Value.IsCountyArmy && !ReferenceEquals(entry.Value, central))
+                        targets.Add(entry.Key);
+                }
             }
 
             string previousTarget = sendToArmyDropdown.value;
@@ -401,10 +412,20 @@ namespace Cty.World
                 SetStatus("Select a county first.");
                 return;
             }
+            if (!Player.CanControl(shownCounty))
+            {
+                SetStatus("You can only command counties on your assigned side.");
+                return;
+            }
 
             if (string.IsNullOrEmpty(targetKey) || !ArmyHandler.ArmyPairs.TryGetValue(targetKey, out target))
             {
                 SetStatus("Pick an army to send to.");
+                return;
+            }
+            if (!Player.HasSideAssignment || target.Side != Player.Side)
+            {
+                SetStatus("You can only command armies on your assigned side.");
                 return;
             }
 
@@ -427,6 +448,15 @@ namespace Cty.World
             }
 
             SendToArmy order = SendToArmy.Send(sender, target);
+            if (order != null)
+            {
+                MultiplayerClient.SendAction(new MultiplayerPacket
+                {
+                    type = "send to army",
+                    senderArmy = sender.Name,
+                    targetArmy = target.Name
+                });
+            }
             SetStatus(order != null
                 ? $"Sent '{sender.Name}' to '{target.Name}'."
                 : $"Couldn't send '{sender.Name}' to '{target.Name}'. The Console says why.");
@@ -459,6 +489,7 @@ namespace Cty.World
 
             // Find the Create Army button.
             createArmyButton = root.Q<Button>("createArmy");
+            if (createArmyButton != null) createArmyButton.style.display = DisplayStyle.None;
 
             if (report)
             {
@@ -510,9 +541,9 @@ namespace Cty.World
             }
 
             County county = Player.selected;
-            if (county == null)
+            if (!Player.CanControl(county))
             {
-                Debug.LogWarning("Select the county the army should start in first.");
+                Debug.LogWarning("Select one of your own counties before creating an army.");
                 return;
             }
 
@@ -520,6 +551,12 @@ namespace Cty.World
             // Create returns null (and says why in the Console) if the name is already used.
             Army army = ArmyHandler.Create(armyName, county.side, county);
             if (army == null) return;
+            MultiplayerClient.SendAction(new MultiplayerPacket
+            {
+                type = "army creation",
+                armyName = army.Name,
+                countyId = county.id
+            });
 
             // Close menu.
             if (armyCreationName != null) armyCreationName.value = "";
@@ -600,6 +637,15 @@ namespace Cty.World
             string routeName = routeCreationName != null ? routeCreationName.value : "";
             Route route = RouteHandler.Add(routeName, Player.RouteSel);
             if (route == null) return;
+
+            int[] countyIds = new int[route.Count];
+            for (int i = 0; i < route.Count; i++) countyIds[i] = route.GetCounty(i).id;
+            MultiplayerClient.SendAction(new MultiplayerPacket
+            {
+                type = "route creation",
+                routeName = route.Name,
+                countyIds = countyIds
+            });
 
             Player.RouteSel.Clear();
             if (routeCreationName != null) routeCreationName.value = "";

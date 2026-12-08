@@ -337,13 +337,14 @@ namespace Cty.World
             routes.Clear();
             foreach (Route route in RouteHandler.Routes)
             {
-                if (route != null) routes.Add(route);
+                if (route != null && Player.HasSideAssignment && route.Side == Player.Side) routes.Add(route);
             }
             armies.Clear();
             allArmies.Clear();
             foreach (Army army in ArmyHandler.ArmyPairs.Values)
             {
                 if (army == null) continue;
+                if (!Player.HasSideAssignment || army.Side != Player.Side) continue;
                 allArmies.Add(army);
                 if (!army.IsCountyArmy) armies.Add(army);
             }
@@ -356,13 +357,13 @@ namespace Cty.World
 
         private void SelectRoute(Route route)
         {
-            selectedRoute = routes.Contains(route) ? route : null;
+            selectedRoute = route != null && route.Side == Player.Side && routes.Contains(route) ? route : null;
             RefreshRouteDisplay();
         }
 
         private void SelectArmy(Army army)
         {
-            selectedArmy = armies.Contains(army) ? army : null;
+            selectedArmy = army != null && Player.HasSideAssignment && army.Side == Player.Side && armies.Contains(army) ? army : null;
             RefreshArmyDisplay();
 
             if (armyRouteDropdown == null || routeChoices.Count == 0) return;
@@ -521,11 +522,17 @@ namespace Cty.World
 
         private void OnChangeArmyRoute()
         {
-            if (selectedArmy == null || IsWaitingForMerge(selectedArmy)) return;
+            if (selectedArmy == null || !Player.HasSideAssignment || selectedArmy.Side != Player.Side || IsWaitingForMerge(selectedArmy)) return;
             Route route = RouteHandler.Find(armyRouteDropdown.value);
-            if (route == null) return;
+            if (route == null || route.Side != Player.Side) return;
 
             selectedArmy.SetRoute(route);
+            MultiplayerClient.SendAction(new MultiplayerPacket
+            {
+                type = "route set",
+                armyName = selectedArmy.Name,
+                routeName = route.Name
+            });
             RefreshArmyDisplay();
             RefreshRouteDisplay();
         }

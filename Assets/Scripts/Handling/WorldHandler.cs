@@ -15,6 +15,7 @@ public class WorldHandler : MonoBehaviour
     static public int idMapHeight;  // County.x / County.y are in these pixel units.
     static Transform countyCitiesContainer;
     private static bool mapDataReady;
+    public static bool MapDataReady { get { return mapDataReady; } }
     private IdMap countyIdMap;
     private readonly Dictionary<County, Renderer[]> countyCityRenderers = new Dictionary<County, Renderer[]>();
     private readonly Dictionary<County, float> cityHostilityTimers = new Dictionary<County, float>();
@@ -25,6 +26,9 @@ public class WorldHandler : MonoBehaviour
     private bool fullColorFillRequested;
     private bool pendingCountyRecolorRoutineRunning;
     public int counter { get; set; }
+    public int sideCounter { get; private set; }
+    private bool gameWinnerDeclared;
+    private string gameWinner;
 
     [SerializeField] public int height = 5;
     [SerializeField] private float grainMultiplier = 0.001f;
@@ -237,6 +241,7 @@ public class WorldHandler : MonoBehaviour
             yield return StartCoroutine(SpawnCountyUnits());
             yield return StartCoroutine(SpawnCountyCities());
             mapDataReady = true;
+            EvaluateWinner();
             yield break;
         }
 
@@ -252,6 +257,9 @@ public class WorldHandler : MonoBehaviour
             Debug.LogError("province_data.json deserialized to null");
             yield break;
         }
+        counter = 0;
+        sideCounter = 0;
+        gameWinnerDeclared = false;
 
         provinces.Clear();
         prefectures.Clear();
@@ -298,6 +306,7 @@ public class WorldHandler : MonoBehaviour
 
         logged = true;
         mapDataReady = true;
+        EvaluateWinner();
 
         Debug.Log($"Completed JSON loading: {counties.Count} counties, ids {minId}..{maxId}, {unnamed} without a name");
         if (minId <= 0) Debug.LogWarning("A county has id 0 or lower. Id 0 is black in the raster, which is also the background.");
@@ -405,12 +414,54 @@ public class WorldHandler : MonoBehaviour
 
         if (county == null) return;
 
+        EvaluateWinner();
+
         pendingCountyRecolors.Add(county);
         if (!fullColorFillRunning && coloredMap != null &&
             !pendingCountyRecolorRoutineRunning)
         {
             StartCoroutine(RecolorPendingCountiesRoutine());
         }
+    }
+
+    private void EvaluateWinner()
+    {
+        if (gameWinnerDeclared || !mapDataReady || counties == null || counter <= 0) return;
+
+        sideCounter = 0;
+        foreach (County ownedCounty in counties.Values)
+            sideCounter += ownedCounty != null && ownedCounty.side ? 1 : -1;
+
+        if (sideCounter != counter && sideCounter != -counter) return;
+
+        gameWinnerDeclared = true;
+        string winner = sideCounter == counter ? "ally" : "enemy";
+        gameWinner = winner;
+        DragCamera.SetWinnerBlur(true);
+        Debug.Log("Winner: " + winner);
+        MultiplayerClient.NotifyGameEnded(winner);
+    }
+
+    private void OnGUI()
+    {
+        if (!gameWinnerDeclared || string.IsNullOrEmpty(gameWinner)) return;
+
+        GUIStyle style = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = Mathf.Max(32, Screen.height / 12),
+            fontStyle = FontStyle.Bold
+        };
+        style.normal.textColor = gameWinner == "ally" ? Color.green : Color.red;
+        GUI.Label(new Rect(0f, Screen.height * 0.35f, Screen.width, Screen.height * 0.25f),
+            gameWinner + " wins", style);
+    }
+
+    public void ShowNetworkWinner(string winner)
+    {
+        gameWinner = winner;
+        gameWinnerDeclared = !string.IsNullOrEmpty(winner);
+        if (gameWinnerDeclared) DragCamera.SetWinnerBlur(true);
     }
 
     private IEnumerator RecolorPendingCountiesRoutine()

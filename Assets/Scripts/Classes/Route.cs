@@ -10,15 +10,25 @@ namespace Cty.World
     public class Route
     {
         public string Name { get; }
+        public bool Side { get; }
         public List<County> Stops { get; } = new List<County>();
 
         public Route(string name)
         {
             Name = name;
+            Side = Player.HasSideAssignment && Player.Side;
         }
 
         public Route(string name, IEnumerable<County> stops) : this(name)
         {
+            if (stops != null) Stops.AddRange(stops);
+            if (Stops.Count > 0 && Stops[0] != null) Side = Stops[0].side;
+        }
+
+        public Route(string name, IEnumerable<County> stops, bool side)
+        {
+            Name = name;
+            Side = side;
             if (stops != null) Stops.AddRange(stops);
         }
 

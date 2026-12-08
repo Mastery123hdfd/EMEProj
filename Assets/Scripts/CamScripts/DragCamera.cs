@@ -255,17 +255,31 @@ public class DragCamera:MonoBehaviour
             return;
         }
         SelectedCounty = WorldHandler.counties[bestId];
+        bool canControl = Player.CanControl(SelectedCounty);
+        if (!canControl && !Player.RouteSelection)
+        {
+            Player.selected = null;
+            attributesView.DisplayCounty(SelectedCounty);
+            CountyHandler.HideCounty();
+            if (Main != null)
+            foreach (UnitSpawnerBase spawner in Main.GetComponents<UnitSpawnerBase>())
+                spawner.SetSelectedCounty(null);
+            Debug.Log("Opponent county inspected: only its name and area are shown.");
+            return;
+        }
+
         int sampled = (2 * rad + 1) * (2 * rad + 1);
         Debug.Log($"Selected id {bestId}: {SelectedCounty.name} ({SelectedCounty.ParentPrefectureName}, {SelectedCounty.ParentProvinceName}). Clicked pixel ({px},{py}) has id {centerId}; {bestVotes} of {sampled} sampled pixels agree");
         
         attributesView.DisplayCounty(SelectedCounty);
         if(Player.RouteSelection && !Player.RouteSel.Contains(SelectedCounty))
             Player.RouteSel.Add(SelectedCounty);
-        CountyHandler.ProcessCounty(SelectedCounty);
-        Player.selected = SelectedCounty;
+        if (canControl) CountyHandler.ProcessCounty(SelectedCounty);
+        Player.selected = canControl ? SelectedCounty : null;
 
+        if (Main != null)
         foreach (UnitSpawnerBase spawner in Main.GetComponents<UnitSpawnerBase>())
-            spawner.SetSelectedCounty(SelectedCounty);
+            spawner.SetSelectedCounty(canControl ? SelectedCounty : null);
     }
 
     // Raycasts under the mouse and converts the hit's UV to a pixel of the id map.

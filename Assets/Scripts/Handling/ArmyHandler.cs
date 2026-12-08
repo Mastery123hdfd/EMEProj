@@ -506,8 +506,21 @@ public class ArmyHandler : MonoBehaviour
             return null;
         }
 
+        if (!at.CanAffordUnitCost())
+        {
+            Debug.LogWarning($"{at.name} needs 300 grain and 200 population to recruit a unit.");
+            return null;
+        }
+
         Vector2 offset = UnityEngine.Random.insideUnitCircle * Mathf.Max(radius, 0f);
-        return CreateUnit(unitType, at.side, at.x + offset.x, at.y + offset.y, out key);
+        Units unit = CreateUnit(unitType, at.side, at.x + offset.x, at.y + offset.y, out key);
+        if (unit != null && !at.TryPayUnitCost())
+        {
+            UnitPairs.Remove(key);
+            key = null;
+            return null;
+        }
+        return unit;
     }
 
     /// <summary>
@@ -526,9 +539,21 @@ public class ArmyHandler : MonoBehaviour
         Reinforcement group = new Reinforcement(unitType, army, new Vector2(at.x, at.y));
         for (int i = 0; i < count; i++)
         {
+            if (!at.CanAffordUnitCost())
+            {
+                Debug.LogWarning($"{at.name} cannot afford the remaining reinforcements; each unit costs 300 grain and 200 population.");
+                break;
+            }
             Units unit = CreateUnit(unitType, army.Side, at.x, at.y, out string key);
+            if (unit == null || !at.TryPayUnitCost())
+            {
+                if (key != null) UnitPairs.Remove(key);
+                break;
+            }
             group.Add(key, unit);
         }
+
+        if (group.Members.Count == 0) return null;
 
         reinforcements.Add(group);
         group.Begin();

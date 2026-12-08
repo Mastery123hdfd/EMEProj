@@ -1,8 +1,6 @@
-using NUnit.Framework;
 using System;
 using UnityEngine;
 using System.Collections.Generic;
-using UnityEditor;
 
 namespace Cty.World
 {

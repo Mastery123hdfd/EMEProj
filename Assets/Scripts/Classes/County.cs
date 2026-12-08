@@ -131,7 +131,14 @@ namespace Cty.World
         public void SetMapArea(long pixels, float centerX, float centerY)
         {
             Area = pixels;
-            Population = (int)(System.Math.Min(pixels, int.MaxValue) *Random.Range(0.75f,2f));
+            uint seed = (uint)id;
+            seed ^= seed >> 16;
+            seed *= 0x7feb352d;
+            seed ^= seed >> 15;
+            seed *= 0x846ca68b;
+            seed ^= seed >> 16;
+            float populationScale = 0.75f + (seed & 0x00ffffff) / 16777215f * 1.25f;
+            Population = (int)(System.Math.Min(pixels, int.MaxValue) * populationScale);
             x = centerX;
             y = centerY;
             sideSet = false;
@@ -179,6 +186,19 @@ namespace Cty.World
             grainDebt = points - whole;
             Grain = Mathf.Max(0, Grain - whole);
             return taken;
+        }
+
+        public bool CanAffordUnitCost()
+        {
+            return Population >= 200 && Grain / 100f * Population >= 300f;
+        }
+
+        public bool TryPayUnitCost()
+        {
+            if (!CanAffordUnitCost()) return false;
+            if (TakeGrain(300f) < 299.99f) return false;
+            Population -= 200;
+            return true;
         }
 
         // Id -> color bytes: R = low byte, G = middle byte, B = high byte.
