@@ -58,10 +58,21 @@ namespace Cty.World
         {
             if (!Alive) return;
 
-            int inReach = 0;
-            foreach (Units t in Targets)
+            int inReach = CountInReach();
+            if (inReach == 0)
             {
-                if (InReach(t)) inReach++;
+                Units approach = FindNearestLivingTarget(u);
+                if (approach != null)
+                {
+                    Vector2 delta = new Vector2(approach.X - X, approach.Y - Y);
+                    float dist = delta.magnitude;
+                    if (dist > Reach && dist > 0.0001f)
+                    {
+                        float step = Mathf.Min(dist - Reach * 0.5f, Mathf.Max(DefaultSpeed, 1.5f));
+                        if (step > 0f) Move(delta / dist * step);
+                    }
+                    inReach = CountInReach();
+                }
             }
             if (inReach == 0) return;
 
@@ -70,6 +81,36 @@ namespace Cty.World
             {
                 if (InReach(t)) t.Health -= each;
             }
+        }
+
+        int CountInReach()
+        {
+            int count = 0;
+            foreach (Units t in Targets)
+            {
+                if (InReach(t)) count++;
+            }
+            return count;
+        }
+
+        Units FindNearestLivingTarget(Units fallback)
+        {
+            Units best = null;
+            float bestSq = float.MaxValue;
+            foreach (Units t in Targets)
+            {
+                if (t == null || !t.Alive || t.Health <= 0f) continue;
+                float dx = t.X - X;
+                float dy = t.Y - Y;
+                float sq = dx * dx + dy * dy;
+                if (sq < bestSq)
+                {
+                    bestSq = sq;
+                    best = t;
+                }
+            }
+            if (best != null) return best;
+            return (fallback != null && fallback.Alive && fallback.Health > 0f) ? fallback : null;
         }
 
         public void Update()
@@ -96,7 +137,7 @@ namespace Cty.World
 
         bool InReach(Units t)
         {
-            if (t == null || !t.Alive) return false;
+            if (t == null || !t.Alive || t.Health <= 0f) return false;
             float dx = t.X - X;
             float dy = t.Y - Y;
             return dx * dx + dy * dy <= Reach * Reach;

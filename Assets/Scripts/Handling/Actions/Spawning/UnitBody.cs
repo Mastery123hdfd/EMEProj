@@ -14,11 +14,21 @@ namespace Cty.World
         public const float MapWorldDepth = 19570f;
 
         public Units Unit { get; private set; }
+        private Renderer[] renderers;
+        private bool lastSide;
+        private bool ownsUnitComponent;
 
         /// <summary>Starts following this unit.</summary>
         public void Bind(Units unit)
         {
             Unit = unit;
+            ownsUnitComponent = GetComponent<Units>() != null;
+            renderers = GetComponentsInChildren<Renderer>(true);
+            if (Unit != null)
+            {
+                lastSide = Unit.Side;
+                UnitsStatics.ApplySideMaterial(renderers, lastSide);
+            }
             Follow();
         }
 
@@ -30,8 +40,17 @@ namespace Cty.World
             // Alive is only refreshed by the unit's own Update, so check Health as well.
             if (!Unit.Alive || Unit.Health <= 0f)
             {
-                Destroy(gameObject);
+                if (ownsUnitComponent)
+                    gameObject.SetActive(false);
+                else
+                    Destroy(gameObject);
                 return;
+            }
+
+            if (Unit.Side != lastSide)
+            {
+                lastSide = Unit.Side;
+                UnitsStatics.ApplySideMaterial(renderers, lastSide);
             }
 
             Follow();

@@ -272,17 +272,17 @@ namespace Cty.World
                 lines.Add("--- Units ---");
 
                 List<Army.UnitCount> counts = army.Summary();
-                if (counts.Count == 0)
+                bool hasLivingUnits = false;
+                foreach (Army.UnitCount count in counts)
                 {
-                    lines.Add("No units");
-                    continue;
+                    if (count.Alive <= 0) continue;
+                    hasLivingUnits = true;
+                    lines.Add($"{count.Type}: {count.Alive}");
                 }
 
-                foreach (Army.UnitCount c in counts)
+                if (!hasLivingUnits)
                 {
-                    lines.Add(c.Dead > 0
-                        ? $"{c.Type}: {c.Alive} ({c.Dead} dead)"
-                        : $"{c.Type}: {c.Alive}");
+                    lines.Add("No living units");
                 }
             }
         }
@@ -370,7 +370,7 @@ namespace Cty.World
             Army central = shownCounty != null ? shownCounty.central : null;
             foreach (KeyValuePair<string, Army> entry in ArmyHandler.ArmyPairs)
             {
-                if (!ReferenceEquals(entry.Value, central))
+                if (entry.Value != null && !entry.Value.IsCountyArmy && !ReferenceEquals(entry.Value, central))
                     targets.Add(entry.Key);
             }
 

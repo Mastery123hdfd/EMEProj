@@ -11,7 +11,7 @@ namespace Cty.World
     /// every unit type in UnitFactory (Commander, Infantry, Engineer, Patrol, Cavalry, Fire, Crossbow, Trebuchet): a
     /// Button whose name OR label is the unit's name, ignoring upper/lower case ("Infantry", or "InfantryButton" as a name).
     ///
-    /// Clicking a button spawns ONE unit of that type at a random spot within spawnRadius (5) map pixels of the x, y of
+    /// Clicking a button spawns ONE unit of that type at a random spot within spawnRadius (10) map pixels of the x, y of
     /// the selected county (Player.selected). The unit is created by ArmyHandler.SpawnUnit and belongs to no army yet.
     /// Its physical GameObject is a copy of a template, and follows the unit's county X/Y on the world X/Z plane
     /// at world height y=6 (see UnitBody).
@@ -181,6 +181,10 @@ namespace Cty.World
             Vector3 position = UnitBody.ToWorldPosition(unit.X, unit.Y);
             GameObject body = Instantiate(template, position, template.transform.rotation, Container());
             body.name = key;
+            foreach (Collider unitCollider in body.GetComponentsInChildren<Collider>(true))
+                unitCollider.enabled = false;
+            unit.GO = body;
+            UnitsStatics.ApplySideMaterial(body, at.side);
             body.SetActive(true);   // a scene object used as a template may be switched off
 
             UnitBody follower = body.GetComponent<UnitBody>();

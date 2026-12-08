@@ -190,7 +190,7 @@ namespace Cty.World
 
             foreach (Units u in UnitRegistry.All)
             {
-                if (u == null || !u.Alive || ReferenceEquals(u, owner)) continue;
+                if (u == null || !u.Alive || u.Health <= 0f || ReferenceEquals(u, owner)) continue;
 
                 float dx = u.X - landing.x;
                 float dy = u.Y - landing.y;

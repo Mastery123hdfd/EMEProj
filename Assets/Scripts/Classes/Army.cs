@@ -35,6 +35,12 @@ namespace Cty.World
         public const float FoodSecondsPerTick = 10f;
         /// <summary>Within this many pixels of a stop counts as arrived.</summary>
         public const float ArriveDistance = 0.5f;
+        /// <summary>Minimum detection range (in map pixels) for active armies to engage an enemy army.</summary>
+        public const float MinCombatEngageRange = 8f;
+        /// <summary>Target center-to-center distance (in map pixels) when closing into melee combat.</summary>
+        public const float CombatCloseDistance = 2f;
+        /// <summary>Distance beyond which an army disengages from a distant enemy.</summary>
+        public const float CombatDisengageRange = 25f;
 
         public List<Units> ContainedUnits = new List<Units>();
         private int Radius;                // 'radar range' this army uses to detect other armies
@@ -46,7 +52,6 @@ namespace Cty.World
         public string Name;
         public float Angle;                // direction of travel, radians
         public int Hostility;
-        private static readonly System.Random Rand = new System.Random();
         public float DetectionRadius;      // how far away other armies can detect this one
         private bool side;
         public Army enemy;
@@ -348,9 +353,21 @@ namespace Cty.World
             float dt = Time.deltaTime * WorldHandler.SpeedModifier;
 
             UpdateAlive();
-            if (ContainedUnits.Count == 0) return;
+            if (ContainedUnits.Count == 0)
+            {
+                enemy = null;
+                return;
+            }
 
             TickFood(dt);
+
+            bool engaged = HasValidEnemy();
+            if (engaged)
+            {
+                UpdateCombatMovement(dt);
+                if (State == Phase.Feeding && Stationed != null) Feed(dt);
+                return;
+            }
 
             switch (State)
             {
@@ -364,6 +381,45 @@ namespace Cty.World
                     if (Stationed != null) Feed(dt);   // an idle army still eats from the county it stands in
                     break;
             }
+        }
+
+        public bool HasValidEnemy()
+        {
+            if (enemy == null) return false;
+            if (!enemy.Alive || enemy.AliveCount <= 0 || enemy.Side == side || !ArmyHandler.ArmyPairs.ContainsValue(enemy))
+            {
+                enemy = null;
+                return false;
+            }
+
+            bool sameCounty = Stationed != null && Stationed == enemy.Stationed;
+            float maxRange = Mathf.Max(CombatDisengageRange, DetectionRadius + enemy.DetectionRadius + 5f);
+            if (!sameCounty && Vector2.Distance(Position, enemy.Position) > maxRange)
+            {
+                enemy = null;
+                return false;
+            }
+            return true;
+        }
+
+        void UpdateCombatMovement(float dt)
+        {
+            if (!Alive || enemy == null) return;
+
+            Vector2 delta = enemy.Position - Position;
+            float dist = delta.magnitude;
+            if (delta.sqrMagnitude > 0.0001f)
+                Angle = Mathf.Atan2(delta.y, delta.x);
+
+            bool canAdvance = State == Phase.Moving || (!IsCountyArmy && !Held);
+            if (!canAdvance || dist <= CombatCloseDistance || dt <= 0f) return;
+
+            float step = Mathf.Min(dist - CombatCloseDistance, Speed * PixelsPerSpeed * dt);
+            if (step <= 0f) return;
+
+            Unstation();
+            Position += delta.normalized * step;
+            SyncUnitPositions();
         }
 
         void UpdateAlive()
@@ -480,7 +536,6 @@ namespace Cty.World
                     Food = 0f;
                     Hostility++;   // starving
                 }
-                if (Rand.Next(0, 100) < Hostility) Convert();
             }
         }
 
@@ -506,10 +561,117 @@ namespace Cty.World
         }
 
         // ---- Fighting ------------------------------------------------------------------------------------
+        static readonly List<Units> combatEnemies = new List<Units>();
+
         /// <summary>One attack tick (called by ArmyHandler on a timer). The General lines the army up and hands out targets.</summary>
         public void Attack()
         {
-            if (General != null && Alive) General.Tick(Position.x, Position.y);
+            UpdateAlive();
+            if (!Alive || !HasValidEnemy()) return;
+
+            if (General != null)
+            {
+                General.Tick(Position.x, Position.y);
+                return;
+            }
+
+            AttackWithoutGeneral();
+        }
+
+        void AttackWithoutGeneral()
+        {
+            combatEnemies.Clear();
+            foreach (Units u in ContainedUnits)
+            {
+                u.Update();
+                if (u.Alive) UnitRegistry.Register(u);
+                else UnitRegistry.Unregister(u);
+            }
+
+            foreach (Units e in enemy.ContainedUnits)
+            {
+                if (e != null && e.Alive && e.Health > 0f)
+                {
+                    UnitRegistry.Register(e);
+                    combatEnemies.Add(e);
+                }
+                else if (e != null)
+                {
+                    UnitRegistry.Unregister(e);
+                }
+            }
+            if (combatEnemies.Count == 0) return;
+
+            bool hasDedicatedFighters = false;
+            foreach (Units u in ContainedUnits)
+            {
+                if (u.Alive && UnitRoles.TakesTargets(u))
+                {
+                    hasDedicatedFighters = true;
+                    break;
+                }
+            }
+
+            foreach (Units u in ContainedUnits)
+            {
+                if (!u.Alive) continue;
+                if (hasDedicatedFighters && !UnitRoles.TakesTargets(u)) continue;
+
+                ITargetList targetList = u as ITargetList;
+                if (targetList != null)
+                {
+                    targetList.Targets.Clear();
+                    foreach (Units e in combatEnemies)
+                    {
+                        if (e.Alive && e.Health > 0f) targetList.Targets.Add(e);
+                    }
+                    targetList.Targets.Sort((a, b) =>
+                    {
+                        float da = (a.X - u.X) * (a.X - u.X) + (a.Y - u.Y) * (a.Y - u.Y);
+                        float db = (b.X - u.X) * (b.X - u.X) + (b.Y - u.Y) * (b.Y - u.Y);
+                        return da.CompareTo(db);
+                    });
+                }
+
+                Units chosen = PickNearestEnemy(u);
+                if (chosen == null) continue;
+
+                IWingUnit wingUnit = u as IWingUnit;
+                if (wingUnit != null)
+                    wingUnit.Facing = Mathf.Atan2(chosen.Y - u.Y, chosen.X - u.X);
+
+                u.Attack(chosen);
+            }
+        }
+
+        Units PickNearestEnemy(Units attacker)
+        {
+            ITargetFilter filter = attacker as ITargetFilter;
+            Units nearestReachable = null;
+            float bestReachableSq = float.MaxValue;
+            Units nearestAny = null;
+            float bestAnySq = float.MaxValue;
+
+            foreach (Units e in combatEnemies)
+            {
+                if (!e.Alive || e.Health <= 0f) continue;
+                float dx = e.X - attacker.X;
+                float dy = e.Y - attacker.Y;
+                float sq = dx * dx + dy * dy;
+
+                if (sq < bestAnySq)
+                {
+                    bestAnySq = sq;
+                    nearestAny = e;
+                }
+                if (filter != null && filter.CanTarget(e) && sq < bestReachableSq)
+                {
+                    bestReachableSq = sq;
+                    nearestReachable = e;
+                }
+            }
+
+            return nearestReachable != null ? nearestReachable : nearestAny;
         }
 
         public bool Equals(Army a)

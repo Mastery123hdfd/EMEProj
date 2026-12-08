@@ -23,7 +23,14 @@ public class ArmyHandler : MonoBehaviour
     // Copies of the lists, so an army can be added or removed while we loop over them.
     static readonly List<Army> updateList = new List<Army>();
     static readonly List<Army> attackList = new List<Army>();
+    static readonly List<Army> livingArmies = new List<Army>();
+    static readonly List<Army> activeArmies = new List<Army>();
     static readonly List<Reinforcement> reinforcements = new List<Reinforcement>();
+    static readonly Dictionary<string, GameObject> unitTemplates =
+        new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> missingTemplates =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static Transform countyUnitsContainer;
     static int unitCounter;
 
     /// <summary>Groups of new units that are still travelling to their army.</summary>
@@ -36,6 +43,11 @@ public class ArmyHandler : MonoBehaviour
         ArmyPairs.Clear();
         UnitPairs.Clear();
         reinforcements.Clear();
+        livingArmies.Clear();
+        activeArmies.Clear();
+        unitTemplates.Clear();
+        missingTemplates.Clear();
+        countyUnitsContainer = null;
         unitCounter = 0;
         ArmiesChanged = null;
     }
@@ -49,7 +61,9 @@ public class ArmyHandler : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        // Armies still update every frame (movement, food).
+        UpdateCombatTargets();
+
+        // Armies still update every frame (movement, food, combat approach).
         updateList.Clear();
         updateList.AddRange(ArmyPairs.Values);
         foreach (Army army in updateList)
@@ -365,6 +379,8 @@ public class ArmyHandler : MonoBehaviour
     /// <summary>Makes every army attack once. Called by Update on a timer; you can also call it yourself.</summary>
     public static void AttackTick()
     {
+        UpdateCombatTargets();
+
         attackList.Clear();
         attackList.AddRange(ArmyPairs.Values);
         foreach (Army army in attackList)
@@ -373,12 +389,107 @@ public class ArmyHandler : MonoBehaviour
         }
     }
 
+    public static void UpdateCombatTargets()
+    {
+        livingArmies.Clear();
+        activeArmies.Clear();
+
+        foreach (Army army in ArmyPairs.Values)
+        {
+            if (army == null) continue;
+            army.HasValidEnemy();
+            if (!army.Alive || army.AliveCount <= 0)
+            {
+                army.enemy = null;
+                continue;
+            }
+
+            livingArmies.Add(army);
+            activeArmies.Add(army);
+
+            // Check same-county opposing armies (O(k) only when multiple armies share a county).
+            if (army.enemy == null && army.Stationed != null && army.Stationed.Armies.Count > 1)
+            {
+                Army bestSameCounty = FindNearestEnemyInList(army, army.Stationed.Armies, false);
+                if (bestSameCounty != null)
+                {
+                    army.enemy = bestSameCounty;
+                    if (bestSameCounty.enemy == null) bestSameCounty.enemy = army;
+                }
+            }
+        }
+
+        foreach (Army army in activeArmies)
+        {
+            if (army.enemy != null) continue;
+
+            Army best = FindNearestEnemyInList(army, livingArmies, true);
+            if (best != null)
+            {
+                army.enemy = best;
+                if (best.enemy == null) best.enemy = army;
+            }
+        }
+
+        foreach (Army army in livingArmies)
+        {
+            if (army.enemy == null) continue;
+            foreach (Units unit in army.ContainedUnits)
+            {
+                if (unit == null) continue;
+                if (unit.Alive && unit.Health > 0f) UnitRegistry.Register(unit);
+                else UnitRegistry.Unregister(unit);
+            }
+        }
+    }
+
+    static Army FindNearestEnemyInList(Army source, IList<Army> candidates, bool checkRange)
+    {
+        Army best = null;
+        float bestDistanceSq = float.MaxValue;
+
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            Army other = candidates[i];
+            if (other == null || ReferenceEquals(other, source) || other.Side == source.Side) continue;
+            if (!other.Alive || other.AliveCount <= 0) continue;
+
+            float dx = other.Position.x - source.Position.x;
+            float dy = other.Position.y - source.Position.y;
+            float distSq = dx * dx + dy * dy;
+
+            if (checkRange)
+            {
+                bool sameCounty = source.Stationed != null && source.Stationed == other.Stationed;
+                if (!sameCounty)
+                {
+                    float range = CombatEngageRange(source, other);
+                    if (distSq > range * range) continue;
+                }
+            }
+
+            if (distSq < bestDistanceSq)
+            {
+                bestDistanceSq = distSq;
+                best = other;
+            }
+        }
+
+        return best;
+    }
+
+    static float CombatEngageRange(Army a, Army b)
+    {
+        float detectionSum = Mathf.Max(a.DetectionRadius, 0f) + Mathf.Max(b.DetectionRadius, 0f);
+        return Mathf.Max(detectionSum, Army.MinCombatEngageRange);
+    }
+
     // ------------------------------------------------------------------
     // Spawning units
     // ------------------------------------------------------------------
 
     /// <summary>How far from a county's center (in map pixels) SpawnUnit places a unit.</summary>
-    public const float DefaultSpawnRadius = 5f;
+    public const float DefaultSpawnRadius = 10f;
 
     /// <summary>
     /// Creates one unit of this type at a random spot within 'radius' map pixels of the county's center (x, y), on the
@@ -424,7 +535,7 @@ public class ArmyHandler : MonoBehaviour
         return group;
     }
 
-    /// <summary>Adds initial population units directly to a county army, without creating a travelling group.</summary>
+    /// <summary>Adds initial population units directly to a county army, spawning physical GameObjects to match.</summary>
     public static int AddPopulationUnits(string unitType, Army army, County at, int count)
     {
         if (army == null || at == null || count <= 0) return 0;
@@ -434,23 +545,177 @@ public class ArmyHandler : MonoBehaviour
             return 0;
         }
 
+        GameObject template = ResolveUnitTemplate(unitType);
+        if (template == null && missingTemplates.Add(unitType))
+        {
+            Debug.LogWarning($"ArmyHandler: no physical template found for '{unitType}'. Spawning logical units only.");
+        }
+
         int added = 0;
+        int formationIndex = 0;
+        foreach (Army.UnitCount existing in army.Summary())
+        {
+            if (existing.Type == unitType)
+            {
+                formationIndex = existing.Alive + existing.Dead;
+                break;
+            }
+        }
+
         for (int i = 0; i < count; i++)
         {
-            Units unit = CreateUnit(unitType, army.Side, at.x, at.y, out string key);
+            Vector2 offset = PopulationFormationOffset(unitType, formationIndex + i, army.Side);
+            float spawnX = at.x + offset.x;
+            float spawnY = at.y + offset.y;
+
+            Units unit = null;
+            GameObject bodyGo = null;
+            if (template != null)
+            {
+                Vector3 worldPos = UnitBody.ToWorldPosition(spawnX, spawnY);
+                bodyGo = Instantiate(template, worldPos, template.transform.rotation, GetCountyUnitsContainer());
+                bodyGo.name = $"{unitType} ({at.name})";
+                foreach (Collider unitCollider in bodyGo.GetComponentsInChildren<Collider>(true))
+                    unitCollider.enabled = false;
+
+                unit = FindUnitComponent(bodyGo);
+            }
+
+            bool usedFactory = false;
+            string key = null;
+            if (unit == null)
+            {
+                unit = CreateUnit(unitType, army.Side, spawnX, spawnY, out key);
+                usedFactory = true;
+            }
+
             bool originalBypassCapacity = unit.BypassCapacity;
             unit.BypassCapacity = true;
             bool joined = army.AddPopulationUnit(unit);
             unit.BypassCapacity = originalBypassCapacity;
-            UnitPairs.Remove(key);
+            if (usedFactory && key != null) UnitPairs.Remove(key);
 
-            if (joined)
-                added++;
-            else
+            if (!joined)
+            {
+                if (bodyGo != null) Destroy(bodyGo);
                 Debug.LogWarning($"ArmyHandler: couldn't add population {unitType} to '{army.Name}'.");
+                continue;
+            }
+
+            unit.Side = army.Side;
+            unit.SetCoordinates(spawnX, spawnY);
+
+            if (bodyGo != null)
+            {
+                unit.GO = bodyGo;
+                UnitsStatics.ApplySideMaterial(bodyGo, army.Side);
+                UnitBody body = bodyGo.GetComponent<UnitBody>();
+                if (body == null) body = bodyGo.AddComponent<UnitBody>();
+                body.Bind(unit);
+                bodyGo.SetActive(true);
+            }
+
+            added++;
         }
 
         return added;
+    }
+
+    private static Vector2 PopulationFormationOffset(string unitType, int index, bool side)
+    {
+        float forward = side ? 1f : -1f;
+        const float spacing = 1.5f;
+
+        switch (unitType)
+        {
+            case "Infantry":
+                return FormationLineOffset(index, 8, spacing, forward * 2f, forward * spacing);
+            case "Cavalry":
+            {
+                int rank = index / 2;
+                float flank = index % 2 == 0 ? -1f : 1f;
+                return new Vector2(flank * (6f + rank / 4 * spacing), forward * (1f + rank % 4 * spacing));
+            }
+            case "Patrol":
+            {
+                int rank = index / 2;
+                float flank = index % 2 == 0 ? -1f : 1f;
+                return new Vector2(flank * (9f + rank / 4 * spacing), -forward * (rank % 4 * spacing));
+            }
+            case "Crossbow":
+                return FormationLineOffset(index, 8, spacing, -forward * 2f, -forward * spacing);
+            case "Fire":
+                return FormationLineOffset(index, 8, spacing, -forward * 4f, -forward * spacing);
+            case "Engineer":
+                return FormationLineOffset(index, 6, spacing, -forward * 5f, -forward * spacing);
+            case "Commander":
+                return FormationLineOffset(index, 3, spacing, -forward * 6f, -forward * spacing);
+            case "Trebuchet":
+                return FormationLineOffset(index, 4, spacing * 2f, -forward * 8f, -forward * spacing * 2f);
+            default:
+                return FormationLineOffset(index, 8, spacing, 0f, -forward * spacing);
+        }
+    }
+
+    private static Vector2 FormationLineOffset(int index, int columns, float horizontalSpacing, float rowY, float rowSpacing)
+    {
+        int column = index % columns;
+        int row = index / columns;
+        float x = (column - (columns - 1) * 0.5f) * horizontalSpacing;
+        return new Vector2(x, rowY + row * rowSpacing);
+    }
+
+    static GameObject ResolveUnitTemplate(string unitType)
+    {
+        if (string.IsNullOrEmpty(unitType)) return null;
+        if (unitTemplates.TryGetValue(unitType, out GameObject cached) && cached != null)
+            return cached;
+
+        UnitSpawnerBase[] spawners = FindObjectsByType<UnitSpawnerBase>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (UnitSpawnerBase spawner in spawners)
+        {
+            if (spawner == null || spawner.TemplatePrefab == null) continue;
+            if (string.Equals(spawner.UnitTypeName, unitType, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(spawner.TemplatePrefab.name, unitType, StringComparison.OrdinalIgnoreCase))
+            {
+                unitTemplates[unitType] = spawner.TemplatePrefab;
+                return spawner.TemplatePrefab;
+            }
+        }
+
+        GameObject inScene = GameObject.Find(unitType);
+        if (inScene != null)
+        {
+            unitTemplates[unitType] = inScene;
+            return inScene;
+        }
+
+        GameObject inResources = Resources.Load<GameObject>(unitType);
+        if (inResources != null)
+        {
+            unitTemplates[unitType] = inResources;
+            return inResources;
+        }
+
+        return null;
+    }
+
+    static Units FindUnitComponent(GameObject gameObject)
+    {
+        foreach (MonoBehaviour component in gameObject.GetComponents<MonoBehaviour>())
+        {
+            Units unit = component as Units;
+            if (unit != null) return unit;
+        }
+        return null;
+    }
+
+    static Transform GetCountyUnitsContainer()
+    {
+        if (countyUnitsContainer == null)
+            countyUnitsContainer = new GameObject("County Units").transform;
+        return countyUnitsContainer;
     }
 
     static Units CreateUnit(string unitType, bool side, float x, float y, out string key)

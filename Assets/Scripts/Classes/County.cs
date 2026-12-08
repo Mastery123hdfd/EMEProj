@@ -30,6 +30,7 @@ namespace Cty.World
         public string name { get; set; }
         [JsonProperty("Type")]
         private string type { get; set; }
+        public float grainGain { get; set; }
 
 
         [JsonIgnore] public int id { get; set; }

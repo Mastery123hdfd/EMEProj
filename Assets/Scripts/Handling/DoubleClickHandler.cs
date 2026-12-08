@@ -36,6 +36,12 @@ namespace Cty.DoubleClick{
             if(!mouse.leftButton.wasPressedThisFrame) return;
 
             Vector2 pos = mouse.position.ReadValue();
+            if (DragCamera.IsPointerOverUI(pos))
+            {
+                hasLastClick = false;
+                return;
+            }
+
             float now = Time.unscaledTime;
             float gap = now - lastClickTime;
             float drift = (pos - lastClickPos).magnitude;

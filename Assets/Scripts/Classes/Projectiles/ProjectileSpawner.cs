@@ -53,6 +53,8 @@ namespace Cty.World
                 rotation = Quaternion.FromToRotation(template.transform.up, direction3D.normalized) * rotation;
 
             GameObject go = Instantiate(template, position, rotation);
+            foreach (Collider projectileCollider in go.GetComponentsInChildren<Collider>(true))
+                projectileCollider.enabled = false;
             go.SetActive(true);   // a scene object used as a template may be switched off
 
             Projectile projectile = go.GetComponent<Projectile>();
@@ -79,6 +81,8 @@ namespace Cty.World
 
             Vector3 position = UnitBody.ToWorldPosition(from.x, from.y);
             GameObject go = Instantiate(template, position, Quaternion.identity);
+            foreach (Collider projectileCollider in go.GetComponentsInChildren<Collider>(true))
+                projectileCollider.enabled = false;
             go.SetActive(true);   // a scene object used as a template may be switched off
 
             // An arcing projectile must not also fly straight, so drop the flat-shot component if the template has one.

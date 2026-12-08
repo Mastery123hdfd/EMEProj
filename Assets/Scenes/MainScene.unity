@@ -13873,7 +13873,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.TrebuchetSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 1714031489}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326679
 MonoBehaviour:
@@ -13889,7 +13889,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.PatrolSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 252756220}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326680
 MonoBehaviour:
@@ -13905,7 +13905,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.NSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 2137412590}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326681
 MonoBehaviour:
@@ -13921,7 +13921,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.EngineerSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 2118455283}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326682
 MonoBehaviour:
@@ -13937,7 +13937,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.CrossbowSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 38624004}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326683
 MonoBehaviour:
@@ -13953,7 +13953,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.CommanderSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 1632995042}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326684
 MonoBehaviour:
@@ -13969,7 +13969,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.CavalrySpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 472950234}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!114 &1713326685
 MonoBehaviour:
@@ -13985,7 +13985,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cty.World.FireSpawner
   uiDocument: {fileID: 1713326675}
   nPrefab: {fileID: 1451549358}
-  spawnRadiusPixels: 5
+  spawnRadiusPixels: 10
   coordinateUnitsPerPixel: 1
 --- !u!1 &1714031489
 GameObject:

@@ -65,7 +65,7 @@ namespace Cty.World
 
             foreach (Units u in UnitRegistry.All)
             {
-                if (u == null || !u.Alive || ReferenceEquals(u, owner)) continue;
+                if (u == null || !u.Alive || u.Health <= 0f || ReferenceEquals(u, owner)) continue;
 
                 Vector2 p = new Vector2(u.X, u.Y);
                 float t = lengthSquared > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / lengthSquared) : 0f;

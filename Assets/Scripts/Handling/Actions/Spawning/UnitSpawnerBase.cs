@@ -7,11 +7,14 @@ namespace Cty.World
     {
         [SerializeField] private UIDocument uiDocument;
         [SerializeField] private GameObject nPrefab;
-        [SerializeField] private float spawnRadiusPixels = 5f;
+        [SerializeField] private float spawnRadiusPixels = 10f;
         [SerializeField] private float coordinateUnitsPerPixel = 1f;
 
         private Button nButton;
         private County selectedCounty;
+
+        public GameObject TemplatePrefab => nPrefab;
+        public string UnitTypeName => UnitName;
 
         protected abstract string UnitName { get; }
 
@@ -58,14 +61,15 @@ namespace Cty.World
                 return;
             }
 
-            if (selectedCounty == null)
+            County targetCounty = selectedCounty != null ? selectedCounty : Player.selected;
+            if (targetCounty == null)
             {
                 Debug.LogWarning($"Select a county before spawning {UnitName}.", this);
                 return;
             }
 
             Vector2 offset = Random.insideUnitCircle * spawnRadiusPixels * coordinateUnitsPerPixel;
-            Vector2 spawnPosition = new Vector2(selectedCounty.x, selectedCounty.y) + offset;
+            Vector2 spawnPosition = new Vector2(targetCounty.x, targetCounty.y) + offset;
             Vector3 position = UnitBody.ToWorldPosition(spawnPosition.x, spawnPosition.y);
             GameObject clone = Instantiate(nPrefab, position, nPrefab.transform.rotation);
 
@@ -84,7 +88,7 @@ namespace Cty.World
                 return;
             }
 
-            Army army = ArmyHandler.EnsureCentral(selectedCounty);
+            Army army = ArmyHandler.EnsureCentral(targetCounty);
             if (army == null || !army.AddUnit(unit))
             {
                 Debug.LogWarning($"Could not add {UnitName} to the selected county's army. Check its capacity.", this);
@@ -92,14 +96,19 @@ namespace Cty.World
                 return;
             }
 
+            foreach (Collider unitCollider in clone.GetComponentsInChildren<Collider>(true))
+                unitCollider.enabled = false;
+
+            unit.Side = targetCounty.side;
             unit.SetCoordinates(spawnPosition.x, spawnPosition.y);
             unit.GO = clone;
+            UnitsStatics.ApplySideMaterial(clone, targetCounty.side);
             UnitBody body = clone.GetComponent<UnitBody>();
             if (body == null) body = clone.AddComponent<UnitBody>();
             body.Bind(unit);
-            clone.name = $"{UnitName} ({selectedCounty.name})";
+            clone.name = $"{UnitName} ({targetCounty.name})";
             clone.SetActive(true);
-            Debug.Log($"Spawned {UnitName} into army '{army.Name}' at {selectedCounty.name}.", this);
+            Debug.Log($"Spawned {UnitName} into army '{army.Name}' (Side={targetCounty.side}) at {targetCounty.name}.", this);
         }
 
         private static Units FindUnitComponent(GameObject gameObject)

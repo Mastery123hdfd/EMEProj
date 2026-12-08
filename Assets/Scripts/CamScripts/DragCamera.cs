@@ -43,6 +43,8 @@ public class DragCamera:MonoBehaviour
     private int pulse = 0;
     private readonly Dictionary<int,int> votes = new Dictionary<int,int>();
     [SerializeField] private CountyAttributesView attributesView;
+    private static bool winnerBlurEnabled;
+    private Material winnerBlurMaterial;
     ///private PaintFill paintFill;
     public County SelectedCounty { get; private set; }
 
@@ -108,7 +110,7 @@ public class DragCamera:MonoBehaviour
         transform.position = pos;
         if(mouse.leftButton.wasPressedThisFrame){
             dragOrigin = getClickPoint();
-            if(doubleClicked){
+            if(doubleClicked && !IsPointerOverUI(Mouse.current.position.ReadValue())){
                 SelectCountyAtMouse();
                 //paintFill.FillAtWorldPoint(getClickPoint());
                 
@@ -137,6 +139,68 @@ public class DragCamera:MonoBehaviour
         if(down && move.z < 0) move.z = 0;
         transform.position += move.normalized*mSpeed*Time.deltaTime;
 
+    }
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        UIDocument[] documents = FindObjectsOfType<UIDocument>();
+        foreach (UIDocument document in documents)
+        {
+            if (document == null || document.rootVisualElement == null || document.rootVisualElement.panel == null)
+                continue;
+
+            IPanel panel = document.rootVisualElement.panel;
+            Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(panel, screenPosition);
+            VisualElement picked = panel.Pick(panelPosition);
+            while (picked != null)
+            {
+                if (picked is Button || picked is ListView || picked is ScrollView || picked is Slider ||
+                    picked is Toggle || picked is TextField || picked is DropdownField || picked is BaseField<string>)
+                    return true;
+                picked = picked.parent;
+            }
+        }
+        return false;
+    }
+
+    public static void SetWinnerBlur(bool enabled)
+    {
+        winnerBlurEnabled = enabled;
+    }
+
+    private void OnRenderImage(RenderTexture source, RenderTexture destination)
+    {
+        if (!winnerBlurEnabled)
+        {
+            Graphics.Blit(source, destination);
+            return;
+        }
+
+        if (winnerBlurMaterial == null)
+        {
+            Shader blurShader = Resources.Load<Shader>("WinnerBlur");
+            if (blurShader != null) winnerBlurMaterial = new Material(blurShader);
+        }
+
+        if (winnerBlurMaterial == null)
+        {
+            Graphics.Blit(source, destination);
+            return;
+        }
+
+        RenderTexture temporary = RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
+        winnerBlurMaterial.SetVector("_BlurDirection", new Vector4(1f / source.width, 0f, 0f, 0f));
+        Graphics.Blit(source, temporary, winnerBlurMaterial);
+        winnerBlurMaterial.SetVector("_BlurDirection", new Vector4(0f, 1f / source.height, 0f, 0f));
+        Graphics.Blit(temporary, destination, winnerBlurMaterial);
+        RenderTexture.ReleaseTemporary(temporary);
+    }
+
+    private void OnDestroy()
+    {
+        if (winnerBlurMaterial != null) Destroy(winnerBlurMaterial);
+        winnerBlurMaterial = null;
+        winnerBlurEnabled = false;
     }
     public Vector3 getClickPoint(){
         Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
